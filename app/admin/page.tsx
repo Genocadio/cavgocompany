@@ -17,7 +17,6 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Label } from "@/components/ui/label"
 import { Skeleton } from "@/components/ui/skeleton"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useToast } from "@/hooks/use-toast"
 import { useAuth } from "@/context/auth-context"
 import { authenticatedFetch, getGatewayBaseUrl } from "@/lib/auth-client"
@@ -350,7 +349,7 @@ export default function CompanyAdminPage() {
                 </CardContent>
               </Card>
             ) : (
-              <CompanyManagementTabs
+              <CompanyManagementPanel
                 staff={staff}
                 accessRequests={accessRequests}
                 adminRequests={adminRequests}
@@ -366,7 +365,7 @@ export default function CompanyAdminPage() {
         )}
 
         {!isSuperAdmin && (
-          <CompanyManagementTabs
+          <CompanyManagementPanel
             staff={staff}
             accessRequests={accessRequests}
             adminRequests={adminRequests}
@@ -383,7 +382,7 @@ export default function CompanyAdminPage() {
   )
 }
 
-function CompanyManagementTabs({
+function CompanyManagementPanel({
   staff,
   accessRequests,
   adminRequests,
@@ -404,17 +403,78 @@ function CompanyManagementTabs({
   companyBase: string
   performAction: (key: string, action: () => Promise<void>, successMessage: string) => Promise<void>
 }) {
-  const [tab, setTab] = useState("users")
+  const pendingCount = accessRequests.length + adminRequests.length
 
   return (
-    <Tabs value={tab} onValueChange={setTab}>
-      <TabsList className="w-full sm:w-auto">
-        <TabsTrigger value="users"><Users /> Users ({staff.length})</TabsTrigger>
-        <TabsTrigger value="requests"><UserRound /> User requests ({accessRequests.length})</TabsTrigger>
-        <TabsTrigger value="admin-requests"><ShieldCheck /> Admin requests ({adminRequests.length})</TabsTrigger>
-      </TabsList>
+    <div className="space-y-4">
+      {pendingCount > 0 && (
+        <section className="space-y-3">
+          <div className="flex items-center gap-2">
+            <h2 className="text-sm font-semibold">Pending requests</h2>
+            <span className="rounded-full bg-secondary px-2 py-1 text-xs text-muted-foreground">{pendingCount}</span>
+          </div>
 
-      <TabsContent value="users" className="mt-4 space-y-3">
+          {accessRequests.length > 0 && (
+            <div className="space-y-2">
+              <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Company users</p>
+              {accessRequests.map((request) => (
+                <RequestCard
+                  key={request.id}
+                  title={displayName(request, request.nexxauthUserId)}
+                  detail={[request.email, request.phone].filter(Boolean).join(" · ")}
+                  role={request.role}
+                  busy={busyAction !== null}
+                  onApprove={() => void performAction(
+                    `access-approve:${request.id}`,
+                    () => adminApi<void>(`${companyBase}/access-requests/${request.id}/approve`, { method: "POST" }),
+                    "Company user request approved",
+                  )}
+                  onReject={() => void performAction(
+                    `access-reject:${request.id}`,
+                    () => adminApi<void>(`${companyBase}/access-requests/${request.id}/reject`, { method: "POST", body: JSON.stringify({}) }),
+                    "Company user request rejected",
+                  )}
+                />
+              ))}
+            </div>
+          )}
+
+          {adminRequests.length > 0 && (
+            <div className="space-y-2">
+              <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Company administrators</p>
+              {adminRequests.map((request) => (
+                <RequestCard
+                  key={request.id}
+                  title={displayName(request, request.nexxauthUserId)}
+                  detail={[request.email, request.phone, `Company code ${request.companyCode}`].filter(Boolean).join(" · ")}
+                  role="ADMIN"
+                  busy={busyAction !== null}
+                  admin
+                  onApprove={() => {
+                    if (window.confirm(`Grant company administrator access to ${displayName(request, request.nexxauthUserId)}?`)) {
+                      void performAction(
+                        `admin-approve:${request.id}`,
+                        () => adminApi<void>(`${companyBase}/admin-access-requests/${request.id}/approve`, { method: "POST" }),
+                        "Company administrator request approved",
+                      )
+                    }
+                  }}
+                  onReject={() => void performAction(
+                    `admin-reject:${request.id}`,
+                    () => adminApi<void>(`${companyBase}/admin-access-requests/${request.id}/reject`, { method: "POST", body: JSON.stringify({}) }),
+                    "Company administrator request rejected",
+                  )}
+                />
+              ))}
+            </div>
+          )}
+        </section>
+      )}
+
+      <section className="space-y-3">
+        <h2 className="flex items-center gap-2 text-sm font-semibold">
+          <Users className="h-4 w-4" /> Company users ({staff.length})
+        </h2>
         {staff.length === 0 ? (
           <Card><CardContent className="py-8 text-center text-sm text-muted-foreground">No company members found.</CardContent></Card>
         ) : staff.map((member) => {
@@ -514,61 +574,8 @@ function CompanyManagementTabs({
             </Card>
           )
         })}
-      </TabsContent>
-
-      <TabsContent value="requests" className="mt-4 space-y-3">
-        {accessRequests.length === 0 ? (
-          <Card><CardContent className="py-8 text-center text-sm text-muted-foreground">No pending company user requests.</CardContent></Card>
-        ) : accessRequests.map((request) => (
-          <RequestCard
-            key={request.id}
-            title={displayName(request, request.nexxauthUserId)}
-            detail={[request.email, request.phone].filter(Boolean).join(" · ")}
-            role={request.role}
-            busy={busyAction !== null}
-            onApprove={() => void performAction(
-              `access-approve:${request.id}`,
-              () => adminApi<void>(`${companyBase}/access-requests/${request.id}/approve`, { method: "POST" }),
-              "Company user request approved",
-            )}
-            onReject={() => void performAction(
-              `access-reject:${request.id}`,
-              () => adminApi<void>(`${companyBase}/access-requests/${request.id}/reject`, { method: "POST", body: JSON.stringify({}) }),
-              "Company user request rejected",
-            )}
-          />
-        ))}
-      </TabsContent>
-
-      <TabsContent value="admin-requests" className="mt-4 space-y-3">
-        {adminRequests.length === 0 ? (
-          <Card><CardContent className="py-8 text-center text-sm text-muted-foreground">No pending company administrator requests.</CardContent></Card>
-        ) : adminRequests.map((request) => (
-          <RequestCard
-            key={request.id}
-            title={displayName(request, request.nexxauthUserId)}
-            detail={[request.email, request.phone, `Company code ${request.companyCode}`].filter(Boolean).join(" · ")}
-            role="ADMIN"
-            busy={busyAction !== null}
-            admin
-            onApprove={() => {
-              if (window.confirm(`Grant company administrator access to ${displayName(request, request.nexxauthUserId)}?`)) {
-                void performAction(
-                  `admin-approve:${request.id}`,
-                  () => adminApi<void>(`${companyBase}/admin-access-requests/${request.id}/approve`, { method: "POST" }),
-                  "Company administrator request approved",
-                )
-              }
-            }}
-            onReject={() => void performAction(
-              `admin-reject:${request.id}`,
-              () => adminApi<void>(`${companyBase}/admin-access-requests/${request.id}/reject`, { method: "POST", body: JSON.stringify({}) }),
-              "Company administrator request rejected",
-            )}
-          />
-        ))}
-      </TabsContent>
-    </Tabs>
+      </section>
+    </div>
   )
 }
 

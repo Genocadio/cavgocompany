@@ -14,7 +14,6 @@ import {
   Phone,
   Plus,
   Settings,
-  ShieldCheck,
   Users,
   X,
 } from "lucide-react"
@@ -497,9 +496,6 @@ export default function CompanyOverviewPage() {
             <TabsTrigger value="users">
               <Users /> Users ({staff.length})
             </TabsTrigger>
-            <TabsTrigger value="requests">
-              <ShieldCheck /> Requests ({metrics.requests})
-            </TabsTrigger>
             <TabsTrigger value="settings">
               <Settings /> Settings
             </TabsTrigger>
@@ -581,6 +577,112 @@ export default function CompanyOverviewPage() {
               </Button>
             </div>
 
+            {(dataLoading || metrics.requests > 0) && (
+              <>
+                <Card>
+                  <CardHeader className="pb-3">
+                    <CardTitle className="text-base">Company user access requests</CardTitle>
+                    <CardDescription>Approve or reject people who asked to join this company.</CardDescription>
+                  </CardHeader>
+                  <CardContent className="space-y-3">
+                    {dataLoading && accessRequests.length === 0 ? (
+                      <Skeleton className="h-20 w-full rounded-lg" />
+                    ) : accessRequests.length === 0 ? (
+                      <p className="py-4 text-center text-sm text-muted-foreground">No pending user requests.</p>
+                    ) : (
+                      accessRequests.map((request) => (
+                        <div
+                          key={request.id}
+                          className="flex flex-col gap-3 rounded-lg border border-border p-3 sm:flex-row sm:items-center sm:justify-between"
+                        >
+                          <div>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <p className="font-medium">{displayName(request, request.nexxauthUserId)}</p>
+                              {request.role ? <Badge variant="outline">{request.role}</Badge> : null}
+                            </div>
+                            <p className="text-sm text-muted-foreground">
+                              {[request.email, request.phone].filter(Boolean).join(" · ")}
+                            </p>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <Button
+                              size="sm"
+                              disabled={busy !== null}
+                              onClick={() => approveRequest("access", request.id)}
+                            >
+                              {busy === `access:approve:${request.id}` ? <Loader2 className="animate-spin" /> : <Check />}
+                              Approve
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              disabled={busy !== null}
+                              onClick={() => rejectRequest("access", request.id)}
+                            >
+                              {busy === `access:reject:${request.id}` ? <Loader2 className="animate-spin" /> : <X />}
+                              Reject
+                            </Button>
+                          </div>
+                        </div>
+                      ))
+                    )}
+                  </CardContent>
+                </Card>
+
+                <Card>
+                  <CardHeader className="pb-3">
+                    <CardTitle className="text-base">Company administrator requests</CardTitle>
+                    <CardDescription>Approve or reject requests for administrator access.</CardDescription>
+                  </CardHeader>
+                  <CardContent className="space-y-3">
+                    {dataLoading && adminRequests.length === 0 ? (
+                      <Skeleton className="h-20 w-full rounded-lg" />
+                    ) : adminRequests.length === 0 ? (
+                      <p className="py-4 text-center text-sm text-muted-foreground">
+                        No pending administrator requests.
+                      </p>
+                    ) : (
+                      adminRequests.map((request) => (
+                        <div
+                          key={request.id}
+                          className="flex flex-col gap-3 rounded-lg border border-border p-3 sm:flex-row sm:items-center sm:justify-between"
+                        >
+                          <div>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <p className="font-medium">{displayName(request, request.nexxauthUserId)}</p>
+                              <Badge variant="outline">ADMIN</Badge>
+                            </div>
+                            <p className="text-sm text-muted-foreground">
+                              {[request.email, request.phone].filter(Boolean).join(" · ")}
+                            </p>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <Button
+                              size="sm"
+                              disabled={busy !== null}
+                              onClick={() => approveRequest("admin", request.id)}
+                            >
+                              {busy === `admin:approve:${request.id}` ? <Loader2 className="animate-spin" /> : <Check />}
+                              Approve
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              disabled={busy !== null}
+                              onClick={() => rejectRequest("admin", request.id)}
+                            >
+                              {busy === `admin:reject:${request.id}` ? <Loader2 className="animate-spin" /> : <X />}
+                              Reject
+                            </Button>
+                          </div>
+                        </div>
+                      ))
+                    )}
+                  </CardContent>
+                </Card>
+              </>
+            )}
+
             {dataLoading && staff.length === 0 ? (
               <Skeleton className="h-24 w-full rounded-xl" />
             ) : staff.length === 0 ? (
@@ -629,110 +731,6 @@ export default function CompanyOverviewPage() {
                 </Card>
               ))
             )}
-          </TabsContent>
-
-          <TabsContent value="requests" className="space-y-4">
-            <Card>
-              <CardHeader className="pb-3">
-                <CardTitle className="text-base">Company user access requests</CardTitle>
-                <CardDescription>Approve or reject people who asked to join this company.</CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-3">
-                {dataLoading && accessRequests.length === 0 ? (
-                  <Skeleton className="h-20 w-full rounded-lg" />
-                ) : accessRequests.length === 0 ? (
-                  <p className="py-4 text-center text-sm text-muted-foreground">No pending user requests.</p>
-                ) : (
-                  accessRequests.map((request) => (
-                    <div
-                      key={request.id}
-                      className="flex flex-col gap-3 rounded-lg border border-border p-3 sm:flex-row sm:items-center sm:justify-between"
-                    >
-                      <div>
-                        <div className="flex flex-wrap items-center gap-2">
-                          <p className="font-medium">{displayName(request, request.nexxauthUserId)}</p>
-                          {request.role ? <Badge variant="outline">{request.role}</Badge> : null}
-                        </div>
-                        <p className="text-sm text-muted-foreground">
-                          {[request.email, request.phone].filter(Boolean).join(" · ")}
-                        </p>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <Button
-                          size="sm"
-                          disabled={busy !== null}
-                          onClick={() => approveRequest("access", request.id)}
-                        >
-                          {busy === `access:approve:${request.id}` ? <Loader2 className="animate-spin" /> : <Check />}
-                          Approve
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          disabled={busy !== null}
-                          onClick={() => rejectRequest("access", request.id)}
-                        >
-                          {busy === `access:reject:${request.id}` ? <Loader2 className="animate-spin" /> : <X />}
-                          Reject
-                        </Button>
-                      </div>
-                    </div>
-                  ))
-                )}
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader className="pb-3">
-                <CardTitle className="text-base">Company administrator requests</CardTitle>
-                <CardDescription>Approve or reject requests for administrator access.</CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-3">
-                {dataLoading && adminRequests.length === 0 ? (
-                  <Skeleton className="h-20 w-full rounded-lg" />
-                ) : adminRequests.length === 0 ? (
-                  <p className="py-4 text-center text-sm text-muted-foreground">
-                    No pending administrator requests.
-                  </p>
-                ) : (
-                  adminRequests.map((request) => (
-                    <div
-                      key={request.id}
-                      className="flex flex-col gap-3 rounded-lg border border-border p-3 sm:flex-row sm:items-center sm:justify-between"
-                    >
-                      <div>
-                        <div className="flex flex-wrap items-center gap-2">
-                          <p className="font-medium">{displayName(request, request.nexxauthUserId)}</p>
-                          <Badge variant="outline">ADMIN</Badge>
-                        </div>
-                        <p className="text-sm text-muted-foreground">
-                          {[request.email, request.phone].filter(Boolean).join(" · ")}
-                        </p>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <Button
-                          size="sm"
-                          disabled={busy !== null}
-                          onClick={() => approveRequest("admin", request.id)}
-                        >
-                          {busy === `admin:approve:${request.id}` ? <Loader2 className="animate-spin" /> : <Check />}
-                          Approve
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          disabled={busy !== null}
-                          onClick={() => rejectRequest("admin", request.id)}
-                        >
-                          {busy === `admin:reject:${request.id}` ? <Loader2 className="animate-spin" /> : <X />}
-                          Reject
-                        </Button>
-                      </div>
-                    </div>
-                  ))
-                )}
-              </CardContent>
-            </Card>
           </TabsContent>
 
           <TabsContent value="settings" className="space-y-4">

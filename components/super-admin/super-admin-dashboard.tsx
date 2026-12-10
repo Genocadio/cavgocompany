@@ -199,8 +199,7 @@ export default function SuperAdminDashboard() {
           <TabsList className="w-full flex-wrap h-auto sm:w-auto">
             <TabsTrigger value="companies"><Building2 /> Companies ({companies.length})</TabsTrigger>
             <TabsTrigger value="new-company"><Plus /> Add company</TabsTrigger>
-            <TabsTrigger value="requests"><ShieldCheck /> Admin requests ({adminRequests.length})</TabsTrigger>
-            <TabsTrigger value="super-admins"><UserCog /> Super admins</TabsTrigger>
+            <TabsTrigger value="users"><UserCog /> Users ({adminRequests.length})</TabsTrigger>
           </TabsList>
 
           <TabsContent value="companies" className="mt-4">
@@ -342,10 +341,10 @@ export default function SuperAdminDashboard() {
             </Card>
           </TabsContent>
 
-          <TabsContent value="requests" className="mt-4 space-y-3">
+          <TabsContent value="users" className="mt-4 space-y-4">
             <Card>
               <CardHeader>
-                <CardTitle>Company admin requests</CardTitle>
+                <CardTitle>Pending admin requests</CardTitle>
                 <CardDescription>Approve or reject pending administrator access requests across all companies.</CardDescription>
               </CardHeader>
             </Card>
@@ -416,9 +415,7 @@ export default function SuperAdminDashboard() {
                 </Card>
               ))
             )}
-          </TabsContent>
-
-          <TabsContent value="super-admins" className="mt-4 space-y-4">
+          
             <Card>
               <CardHeader>
                 <CardTitle>Add or manage a super admin</CardTitle>
