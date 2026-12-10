@@ -6,6 +6,7 @@ import {
   clearNexxauthSession,
   accessTokenHasAdminRole,
   accessTokenHasSuperAdminRole,
+  ensureDemoSession,
   fetchCompanyMembership,
   getAccessToken,
   getRefreshToken,
@@ -20,6 +21,8 @@ import {
   type CompanyMembership,
   type NexxAuthUser,
 } from "@/lib/auth-client"
+import { isDemoMode } from "@/lib/demo/mode"
+import { demoSessionAuthUser } from "@/lib/demo/session"
 
 interface User {
   userId: number
@@ -90,9 +93,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const loadUser = useCallback(async (authUser: NexxAuthUser | null = null) => {
     const membership = await fetchCompanyMembership()
     const nextUser = makeUser(authUser, membership, getStoredUser<User>())
+    const currentToken = getAccessToken()
+    if (currentToken && accessTokenHasSuperAdminRole(currentToken)) {
+      nextUser.isSuperAdmin = true
+    }
     localStorage.setItem("user", JSON.stringify(nextUser))
     setUser(nextUser)
-    const currentToken = getAccessToken()
     setToken(currentToken)
     setIsSuperAdmin(
       hasSuperAdminRole(authUser?.roles) || (currentToken ? accessTokenHasSuperAdminRole(currentToken) : false)
@@ -133,7 +139,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     const restoreSession = async () => {
-      let accessToken = getAccessToken()
+      const demoResponse = ensureDemoSession()
+      let accessToken = demoResponse?.accessToken ?? getAccessToken()
       if (!accessToken) {
         setIsLoading(false)
         return
@@ -145,12 +152,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           clearNexxauthSession()
           return
         }
-        const expiry = getTokenExpiry()
-        if (getRefreshToken() && expiry != null && expiry <= Date.now() / 1000) {
-          accessToken = (await refreshNexxauthSession()) ?? ""
+        if (!demoResponse) {
+          const expiry = getTokenExpiry()
+          if (getRefreshToken() && expiry != null && expiry <= Date.now() / 1000) {
+            accessToken = (await refreshNexxauthSession()) ?? ""
+          }
+          if (!accessToken) return
         }
-        if (!accessToken) return
-        await loadUser()
+        await loadUser(demoResponse?.user ?? (isDemoMode() ? demoSessionAuthUser() : null))
       } catch (restoreError) {
         setError(restoreError instanceof Error ? restoreError.message : "Could not restore your session")
       } finally {

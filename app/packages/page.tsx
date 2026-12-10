@@ -181,18 +181,21 @@ export default function CompanyPackagesPage() {
     return (
       <main className="flex min-h-screen items-center justify-center bg-background p-4">
         <div className="w-full max-w-lg space-y-4 rounded-xl border border-border bg-card p-6 text-center">
-          <h1 className="text-xl font-semibold">Company access required</h1>
+          <h1 className="text-xl font-semibold">
+            {user.isSuperAdmin ? "Choose a company" : "Company access required"}
+          </h1>
           <p className="text-sm text-muted-foreground">
-            Your account is signed in, but it does not have an active Cavgo company membership.
-            Ask your company administrator to add or approve your account.
+            {user.isSuperAdmin
+              ? "Package reports are scoped to one company. Open a company dashboard first, then return to package reports."
+              : "Your account is signed in, but it does not have an active Cavgo company membership. Ask your company administrator to add or approve your account."}
           </p>
-          <button
-            type="button"
-            onClick={() => void logout()}
-            className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground"
-          >
-            Sign out
-          </button>
+          {user.isSuperAdmin ? (
+            <Button onClick={() => router.push("/")}>
+              <ArrowLeft className="mr-2 h-4 w-4" /> Back to companies
+            </Button>
+          ) : (
+            <Button onClick={() => void logout()}>Sign out</Button>
+          )}
         </div>
       </main>
     )

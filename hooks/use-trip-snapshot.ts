@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { authenticatedFetch, getAccessToken, getGraphqlEndpoint } from "@/lib/auth-client"
 import type { TripSnapshot } from "@/types"
+import { isDemoMode } from "@/lib/demo/mode"
+import { demoGraphqlSnapshot, subscribeDemo } from "@/lib/demo/store"
 
 const GET_TRIP_SNAPSHOT_QUERY = `#graphql
   query GetTripSnapshot($tripId: ID!) {
@@ -112,11 +114,19 @@ export function useTripSnapshot({
   const reconnectTimeoutRef = useRef<NodeJS.Timeout | null>(null)
   const reconnectAttemptsRef = useRef(0)
   const maxReconnectAttempts = 5
+  const demoUnsubscribeRef = useRef<(() => void) | null>(null)
 
   // Fetch initial data via GraphQL query
   const fetchSnapshot = useCallback(async () => {
     if (!tripId) {
       setSnapshot(null)
+      return
+    }
+
+    if (isDemoMode()) {
+      setSnapshot(demoGraphqlSnapshot(String(tripId)) as TripSnapshot | null)
+      setIsLoading(false)
+      setError(null)
       return
     }
 
@@ -164,6 +174,10 @@ export function useTripSnapshot({
 
   // Cleanup function
   const cleanup = useCallback(() => {
+    if (demoUnsubscribeRef.current) {
+      demoUnsubscribeRef.current()
+      demoUnsubscribeRef.current = null
+    }
     if (reconnectTimeoutRef.current) {
       clearTimeout(reconnectTimeoutRef.current)
       reconnectTimeoutRef.current = null
@@ -179,6 +193,17 @@ export function useTripSnapshot({
   const connect = useCallback(() => {
     if (!enabled || !tripId) {
       cleanup()
+      return
+    }
+
+    if (isDemoMode()) {
+      const sync = () => {
+        setSnapshot(demoGraphqlSnapshot(String(tripId)) as TripSnapshot | null)
+        setIsConnected(true)
+        setError(null)
+      }
+      sync()
+      demoUnsubscribeRef.current = subscribeDemo(sync)
       return
     }
 

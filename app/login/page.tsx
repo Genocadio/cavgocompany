@@ -9,6 +9,7 @@ import {
   requestCompanyAdminAccess,
   validateCompanyCode,
 } from "@/lib/auth-client"
+import { isDemoMode } from "@/lib/demo/mode"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -95,6 +96,21 @@ export default function LoginPage() {
       setNotice("Your company ADMIN access request was submitted. You can sign in once ADMIN access is granted.")
     } catch (err) {
       setFormError(err instanceof Error ? err.message : "The company access request could not be sent.")
+    } finally {
+      setIsSubmitting(false)
+    }
+  }
+
+  const signInToDemo = async (role: "SUPER_ADMIN" | "COMPANY_ADMIN") => {
+    setIsSubmitting(true)
+    setFormError(null)
+    setNotice(null)
+    try {
+      const identifier = role === "SUPER_ADMIN" ? "superadmin@demo.cavgo" : "companyadmin@demo.cavgo"
+      await login(identifier, "demo")
+      router.push("/")
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : "Could not start the demo session.")
     } finally {
       setIsSubmitting(false)
     }
@@ -250,6 +266,33 @@ export default function LoginPage() {
               </Button>
             )}
           </form>
+          {isDemoMode() && (
+            <div className="mt-4 space-y-2 rounded-lg border border-dashed border-amber-500/50 bg-amber-500/5 p-3">
+              <p className="text-xs font-medium text-amber-700 dark:text-amber-300">
+                Local demo mode — no backend required
+              </p>
+              <div className="grid grid-cols-2 gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={isSubmitting}
+                  onClick={() => void signInToDemo("SUPER_ADMIN")}
+                >
+                  Super admin
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={isSubmitting}
+                  onClick={() => void signInToDemo("COMPANY_ADMIN")}
+                >
+                  Company admin
+                </Button>
+              </div>
+            </div>
+          )}
           {!retryRequest && (
             <p className="mt-4 text-center text-sm text-muted-foreground">
               {isRegistering ? "Already registered?" : "Need a company account?"}{" "}

@@ -5,6 +5,9 @@
   "scripts": {
     "build": "next build",
     "dev": "next dev",
+    "dev:demo": "NEXT_PUBLIC_DEMO_MODE=true NEXT_PUBLIC_API_URL=http://localhost:4000 NEXT_PUBLIC_GRAPHQL_API_URL=http://localhost:4000/agg/graphql NEXT_PUBLIC_NAVIGATION_API_URL=http://localhost:4000 next dev",
+    "build:demo": "NEXT_PUBLIC_DEMO_MODE=true NEXT_PUBLIC_API_URL=http://localhost:4000 NEXT_PUBLIC_GRAPHQL_API_URL=http://localhost:4000/agg/graphql NEXT_PUBLIC_NAVIGATION_API_URL=http://localhost:4000 next build",
+    "start:demo": "NEXT_PUBLIC_DEMO_MODE=true NEXT_PUBLIC_API_URL=http://localhost:4000 NEXT_PUBLIC_GRAPHQL_API_URL=http://localhost:4000/agg/graphql NEXT_PUBLIC_NAVIGATION_API_URL=http://localhost:4000 next start",
     "lint": "eslint .",
     "start": "next start"
   },

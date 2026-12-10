@@ -3,10 +3,14 @@
 import { useState, useEffect } from "react"
 import Image from "next/image"
 import { useRouter } from "next/navigation"
-import { LayoutDashboard, MapIcon, Clock3, Moon, Sun, Package, UserCog, ArrowLeft, Building2 } from "lucide-react"
+import { LayoutDashboard, MapIcon, Clock3, Moon, Sun, Package, UserCog, ArrowLeft, Building2, RotateCcw, UserRound } from "lucide-react"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { useAuth } from "@/context/auth-context"
 import { useTheme } from "next-themes"
+import { isDemoMode } from "@/lib/demo/mode"
+import { demoSwitchAccount } from "@/lib/demo/session"
+import { resetDemoStore } from "@/lib/demo/store"
+import { saveNexxauthSession } from "@/lib/auth-client"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -64,6 +68,17 @@ export default function AppHeader({ activeTab = "management", onToggleView, show
     return user.username.slice(0, 2).toUpperCase()
   }
 
+  const switchDemoAccount = (role: "SUPER_ADMIN" | "COMPANY_ADMIN") => {
+    const response = demoSwitchAccount(role)
+    saveNexxauthSession(response)
+    window.location.assign("/")
+  }
+
+  const resetDemo = () => {
+    resetDemoStore()
+    window.location.assign("/")
+  }
+
   return (
     <header className="h-16 border-b border-border flex items-center px-6 bg-card/50 backdrop-blur-sm sticky top-0 z-10 gap-4">
       <div className="flex items-center gap-2 min-w-0">
@@ -105,6 +120,11 @@ export default function AppHeader({ activeTab = "management", onToggleView, show
       </div>
 
       <div className="flex items-center gap-3">
+        {isDemoMode() && (
+          <span className="hidden sm:inline-flex items-center rounded-full border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 text-[10px] font-semibold tracking-wide text-amber-600 dark:text-amber-400">
+            DEMO DATA
+          </span>
+        )}
         <div className="px-3 py-1 bg-secondary rounded-full text-xs font-medium border border-border hidden sm:flex items-center gap-2">
           <Clock3 className="w-3.5 h-3.5" />
           {currentTime}
@@ -129,6 +149,26 @@ export default function AppHeader({ activeTab = "management", onToggleView, show
               <span className="text-sm">Dark / Light</span>
               {mounted && (theme === "dark" ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4" />)}
             </DropdownMenuItem>
+            {isDemoMode() && (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuLabel className="text-[11px] uppercase tracking-wide text-muted-foreground">
+                  Demo account
+                </DropdownMenuLabel>
+                <DropdownMenuItem onClick={() => switchDemoAccount("SUPER_ADMIN")} className="cursor-pointer">
+                  <UserCog className="w-4 h-4 mr-2" />
+                  Sign in as super admin
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => switchDemoAccount("COMPANY_ADMIN")} className="cursor-pointer">
+                  <UserRound className="w-4 h-4 mr-2" />
+                  Sign in as company admin
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={resetDemo} className="cursor-pointer">
+                  <RotateCcw className="w-4 h-4 mr-2" />
+                  Reset demo data
+                </DropdownMenuItem>
+              </>
+            )}
             {(user?.companyUserRole?.toUpperCase() === "ADMIN" && user.companyId != null) || isSuperAdmin ? (
               <DropdownMenuItem onClick={() => router.push("/admin")} className="cursor-pointer">
                 <UserCog className="w-4 h-4 mr-2" />

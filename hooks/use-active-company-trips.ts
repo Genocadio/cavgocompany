@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState } from "react"
 import { getAccessToken, getGraphqlEndpoint } from "@/lib/auth-client"
 import type { TripSubscriptionData } from "@/hooks/use-trip-subscription"
+import { isDemoMode } from "@/lib/demo/mode"
+import { demoActiveTrips, demoGraphqlTrip, subscribeDemo } from "@/lib/demo/store"
 
 const ACTIVE_COMPANY_TRIPS_SUBSCRIPTION = `#graphql
   subscription ActiveCompanyTrips($companyId: ID!) {
@@ -67,6 +69,22 @@ export function useActiveCompanyTrips(companyId?: string | number | null): UseAc
       setIsReady(false)
       return
     }
+
+    if (isDemoMode()) {
+      const sync = () => {
+        setTrips(demoActiveTrips(Number(companyId)).map((trip) => demoGraphqlTrip(trip) as unknown as TripSubscriptionData))
+        setIsConnected(true)
+        setIsReady(true)
+        setError(null)
+      }
+      sync()
+      const unsubscribe = subscribeDemo(sync)
+      return () => {
+        unsubscribe()
+        setIsConnected(false)
+      }
+    }
+
     setIsReady(false)
 
     let disposed = false

@@ -1,5 +1,15 @@
 "use client"
 
+import { demoFetch } from "@/lib/demo/api"
+import { isDemoMode } from "@/lib/demo/mode"
+import {
+  demoLogin,
+  demoLogout,
+  demoMembership,
+  demoRefreshToken,
+  isDemoLoggedOut,
+} from "@/lib/demo/session"
+
 export interface NexxAuthUser {
   id: number
   firstName?: string
@@ -89,6 +99,8 @@ async function readError(response: Response, fallback: string): Promise<string> 
 }
 
 export async function loginWithNexxauth(identifier: string, password: string): Promise<NexxAuthResponse> {
+  if (isDemoMode()) return demoLogin(identifier, password)
+
   const { baseUrl, clientId } = nexxAuthConfig()
   const trimmedIdentifier = identifier.trim()
   const isEmail = trimmedIdentifier.includes("@")
@@ -282,6 +294,20 @@ export function saveNexxauthSession(data: NexxAuthResponse): void {
   saveSession(data)
 }
 
+/**
+ * In demo mode, start a local super-admin session automatically so the console
+ * is usable immediately. Signing out suppresses this until a demo account is
+ * explicitly chosen on the login screen.
+ */
+export function ensureDemoSession(): NexxAuthResponse | null {
+  if (!isDemoMode()) return null
+  if (getAccessToken()) return null
+  if (isDemoLoggedOut()) return null
+  const response = demoLogin("superadmin@demo.cavgo", "demo")
+  saveNexxauthSession(response)
+  return response
+}
+
 export function clearNexxauthSession(): void {
   if (typeof window === "undefined") return
   localStorage.removeItem(ACCESS_TOKEN_KEY)
@@ -292,6 +318,8 @@ export function clearNexxauthSession(): void {
 }
 
 export async function refreshNexxauthSession(): Promise<string | null> {
+  if (isDemoMode()) return demoRefreshToken()
+
   if (refreshInFlight) return refreshInFlight
 
   const refreshToken = getRefreshToken()
@@ -336,6 +364,11 @@ export async function refreshNexxauthSession(): Promise<string | null> {
 }
 
 export async function logoutFromNexxauth(): Promise<void> {
+  if (isDemoMode()) {
+    demoLogout()
+    return
+  }
+
   const refreshToken = getRefreshToken()
   if (!refreshToken) return
 
@@ -351,6 +384,8 @@ export async function logoutFromNexxauth(): Promise<void> {
 }
 
 export async function authenticatedFetch(input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> {
+  if (isDemoMode()) return demoFetch(input, init)
+
   const run = (token: string | null) => {
     const headers = new Headers(init.headers)
     if (token) headers.set("Authorization", `Bearer ${token}`)
@@ -373,6 +408,8 @@ export async function authenticatedFetch(input: RequestInfo | URL, init: Request
 }
 
 export async function fetchCompanyMembership(): Promise<CompanyMembership | null> {
+  if (isDemoMode()) return demoMembership() as CompanyMembership | null
+
   const response = await authenticatedFetch(`${getGatewayBaseUrl()}/main/staff/me`)
   if (response.status === 204) return null
   if (!response.ok) {

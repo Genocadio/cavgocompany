@@ -1,0 +1,311 @@
+"use client"
+
+import { demoGraphql } from "./graphql"
+import { demoMembership } from "./session"
+import {
+  demoCompanyById,
+  demoNavigationTrip,
+  demoUserById,
+  getDemoStore,
+  notifyDemo,
+  persistDemoStore,
+  type DemoAdminRequest,
+  type DemoStaff,
+} from "./store"
+
+const LATENCY_MS = 90
+
+function wait(): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, LATENCY_MS))
+}
+
+function json(data: unknown, status = 200): Response {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  })
+}
+
+function noContent(): Response {
+  return new Response(null, { status: 204 })
+}
+
+function error(message: string, status = 400): Response {
+  return json({ message }, status)
+}
+
+function bodyOf(init?: RequestInit): Record<string, unknown> {
+  if (!init?.body) return {}
+  if (typeof init.body !== "string") return {}
+  try {
+    return JSON.parse(init.body) as Record<string, unknown>
+  } catch {
+    return {}
+  }
+}
+
+function urlOf(input: RequestInfo | URL): URL {
+  const raw = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url
+  try {
+    return new URL(raw, typeof window !== "undefined" ? window.location.origin : "http://localhost:3000")
+  } catch {
+    return new URL("http://localhost:3000/")
+  }
+}
+
+function staffWithVehicle(member: DemoStaff) {
+  const car = member.vehicleId ? getDemoStore().cars.find((entry) => entry.id === member.vehicleId) : null
+  return {
+    id: member.id,
+    firstName: member.firstName,
+    lastName: member.lastName,
+    email: member.email,
+    phone: member.phone,
+    status: member.status,
+    role: member.role,
+    vehicle: car ? { id: car.id, licensePlate: car.plate } : null,
+  }
+}
+
+function uniqueCompanyCode(name: string, id: number): string {
+  const initials = name
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((part) => part[0]?.toUpperCase() ?? "")
+    .join("")
+    .slice(0, 3) || "CMP"
+  return `${initials}-${String(id).padStart(3, "0")}`
+}
+
+function addStaffForRequest(request: DemoAdminRequest): void {
+  const store = getDemoStore()
+  if (store.staff.some((member) => member.id === request.nexxauthUserId)) return
+  const user = demoUserById(request.nexxauthUserId)
+  store.staff.push({
+    id: request.nexxauthUserId,
+    companyId: request.companyId,
+    firstName: request.firstName,
+    lastName: request.lastName,
+    email: request.email,
+    phone: request.phone,
+    role: request.role,
+    status: "ACTIVE",
+  })
+  if (user && !user.roles.some((role) => role.toUpperCase().replace(/^ROLE_/, "") === request.role)) {
+    user.roles.push(request.role)
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/* REST routes                                                                */
+/* -------------------------------------------------------------------------- */
+
+function handleSuperAdmin(path: string, method: string, init?: RequestInit): Response | null {
+  const store = getDemoStore()
+
+  if (path === "/main/super-admin/companies" && method === "GET") {
+    return json(store.companies)
+  }
+
+  if (path === "/main/super-admin/companies" && method === "POST") {
+    const body = bodyOf(init)
+    const id = Math.max(0, ...store.companies.map((company) => company.id)) + 1
+    const companyName = String(body.companyName ?? "").trim() || `New company ${id}`
+    const company = {
+      id,
+      companyName,
+      companyCode: String(body.companyCode ?? uniqueCompanyCode(companyName, id)),
+      email: body.email ? String(body.email) : undefined,
+      phone: body.phone ? String(body.phone) : undefined,
+      address: body.address ? String(body.address) : undefined,
+      city: body.city ? String(body.city) : undefined,
+      status: (body.status ? String(body.status) : "ACTIVE") as "ACTIVE" | "INACTIVE" | "SUSPENDED",
+    }
+    store.companies.push(company)
+    persistDemoStore()
+    notifyDemo()
+    return json(company, 201)
+  }
+
+  const statusMatch = path.match(/^\/main\/super-admin\/companies\/(\d+)\/status$/)
+  if (statusMatch && method === "PUT") {
+    const id = Number(statusMatch[1])
+    const company = demoCompanyById(id)
+    if (!company) return error("Company not found", 404)
+    const body = bodyOf(init)
+    const status = String(body.status ?? "")
+    if (!["ACTIVE", "INACTIVE", "SUSPENDED"].includes(status)) return error("Invalid company status")
+    company.status = status as "ACTIVE" | "INACTIVE" | "SUSPENDED"
+    persistDemoStore()
+    notifyDemo()
+    return noContent()
+  }
+
+  if (path === "/main/super-admin/admin-access-requests" && method === "GET") {
+    return json(store.adminRequests.filter((request) => request.status === "PENDING"))
+  }
+
+  const globalAdminMatch = path.match(/^\/main\/super-admin\/admin-access-requests\/(\d+)\/(approve|reject)$/)
+  if (globalAdminMatch && method === "POST") {
+    const id = Number(globalAdminMatch[1])
+    const action = globalAdminMatch[2]
+    const request = store.adminRequests.find((entry) => entry.id === id)
+    if (!request) return error("Request not found", 404)
+    if (action === "approve") addStaffForRequest(request)
+    store.adminRequests = store.adminRequests.filter((entry) => entry.id !== id)
+    persistDemoStore()
+    notifyDemo()
+    return noContent()
+  }
+
+  const userMatch = path.match(/^\/main\/super-admin\/users\/(\d+)$/)
+  if (userMatch && method === "GET") {
+    const user = demoUserById(Number(userMatch[1]))
+    if (!user) return error("User not found", 404)
+    return json(user)
+  }
+
+  const grantMatch = path.match(/^\/main\/super-admin\/users\/(\d+)\/super-admin$/)
+  if (grantMatch && (method === "POST" || method === "DELETE")) {
+    const user = demoUserById(Number(grantMatch[1]))
+    if (!user) return error("User not found", 404)
+    const hasRole = user.roles.some((role) => role.toUpperCase().replace(/^ROLE_/, "") === "SUPER_ADMIN")
+    if (method === "POST" && !hasRole) user.roles.push("SUPER_ADMIN")
+    if (method === "DELETE") user.roles = user.roles.filter((role) => role.toUpperCase().replace(/^ROLE_/, "") !== "SUPER_ADMIN")
+    persistDemoStore()
+    notifyDemo()
+    return noContent()
+  }
+
+  return null
+}
+
+function handleCompanyAdmin(path: string, method: string, init?: RequestInit): Response | null {
+  const store = getDemoStore()
+
+  const staffMatch = path.match(/^\/main\/company-admin\/companies\/(\d+)\/staff$/)
+  if (staffMatch && method === "GET") {
+    const companyId = Number(staffMatch[1])
+    return json(store.staff.filter((member) => member.companyId === companyId).map(staffWithVehicle))
+  }
+
+  const unassignMatch = path.match(/^\/main\/company-admin\/companies\/(\d+)\/staff\/(\d+)\/driver-assignments$/)
+  if (unassignMatch && method === "DELETE") {
+    const member = store.staff.find((entry) => entry.id === Number(unassignMatch[2]))
+    if (!member) return error("Staff member not found", 404)
+    const car = store.cars.find((entry) => entry.id === member.vehicleId)
+    if (car) car.driverId = null
+    member.vehicleId = null
+    persistDemoStore()
+    notifyDemo()
+    return noContent()
+  }
+
+  const roleMatch = path.match(/^\/main\/company-admin\/companies\/(\d+)\/staff\/(\d+)\/role$/)
+  if (roleMatch && method === "PUT") {
+    const member = store.staff.find((entry) => entry.id === Number(roleMatch[2]))
+    if (!member) return error("Staff member not found", 404)
+    const role = String(bodyOf(init).role ?? "")
+    if (!["ADMIN", "DRIVER", "FLEET_MANAGER", "SUPERVISOR", "WORKER"].includes(role)) return error("Invalid role")
+    member.role = role as DemoStaff["role"]
+    persistDemoStore()
+    notifyDemo()
+    return json(staffWithVehicle(member))
+  }
+
+  const removeStaffMatch = path.match(/^\/main\/company-admin\/companies\/(\d+)\/staff\/(\d+)$/)
+  if (removeStaffMatch && method === "DELETE") {
+    const id = Number(removeStaffMatch[2])
+    store.staff = store.staff.filter((member) => member.id !== id)
+    persistDemoStore()
+    notifyDemo()
+    return noContent()
+  }
+
+  const accessMatch = path.match(/^\/main\/company-admin\/companies\/(\d+)\/access-requests$/)
+  if (accessMatch && method === "GET") {
+    const companyId = Number(accessMatch[1])
+    return json(store.accessRequests.filter((request) => request.companyId === companyId && request.status === "PENDING"))
+  }
+
+  const accessActionMatch = path.match(/^\/main\/company-admin\/companies\/(\d+)\/access-requests\/(\d+)\/(approve|reject)$/)
+  if (accessActionMatch && method === "POST") {
+    const id = Number(accessActionMatch[2])
+    const request = store.accessRequests.find((entry) => entry.id === id)
+    if (!request) return error("Request not found", 404)
+    if (accessActionMatch[3] === "approve") {
+      addStaffForRequest({ ...request, companyCode: "", companyName: "" })
+    }
+    store.accessRequests = store.accessRequests.filter((entry) => entry.id !== id)
+    persistDemoStore()
+    notifyDemo()
+    return noContent()
+  }
+
+  const adminMatch = path.match(/^\/main\/company-admin\/companies\/(\d+)\/admin-access-requests$/)
+  if (adminMatch && method === "GET") {
+    const companyId = Number(adminMatch[1])
+    return json(store.adminRequests.filter((request) => request.companyId === companyId && request.status === "PENDING"))
+  }
+
+  const adminActionMatch = path.match(/^\/main\/company-admin\/companies\/(\d+)\/admin-access-requests\/(\d+)\/(approve|reject)$/)
+  if (adminActionMatch && method === "POST") {
+    const id = Number(adminActionMatch[2])
+    const request = store.adminRequests.find((entry) => entry.id === id)
+    if (!request) return error("Request not found", 404)
+    if (adminActionMatch[3] === "approve") addStaffForRequest(request)
+    store.adminRequests = store.adminRequests.filter((entry) => entry.id !== id)
+    persistDemoStore()
+    notifyDemo()
+    return noContent()
+  }
+
+  return null
+}
+
+export async function demoFetch(input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> {
+  await wait()
+
+  const url = urlOf(input)
+  const path = url.pathname.replace(/\/+$/, "") || "/"
+  const method = (init.method ?? "GET").toUpperCase()
+
+  // GraphQL (queries and the initial snapshot fetch).
+  if (path.endsWith("/graphql")) {
+    const body = bodyOf(init)
+    return json(demoGraphql({ query: typeof body.query === "string" ? body.query : "", variables: (body.variables as Record<string, unknown>) ?? {} }))
+  }
+
+  // Navigation trip details used by the focused car map.
+  const navigationMatch = path.match(/^\/api\/trips\/([^/]+)$/)
+  if (navigationMatch && method === "GET") {
+    const trip = demoNavigationTrip(decodeURIComponent(navigationMatch[1]))
+    if (!trip) return error("Trip not found", 404)
+    return json(trip)
+  }
+
+  if (path === "/main/staff/me" && method === "GET") {
+    const membership = demoMembership()
+    if (!membership) return noContent()
+    return json(membership)
+  }
+
+  if (path === "/main/company-admin-access-requests/validate-company-code" && method === "POST") {
+    const code = String(bodyOf(init).companyCode ?? "").trim().toLowerCase()
+    const found = getDemoStore().companies.some((company) => company.companyCode.toLowerCase() === code)
+    return found ? noContent() : error("Company code not found", 404)
+  }
+
+  if (path === "/main/company-admin-access-requests" && method === "POST") {
+    return noContent()
+  }
+
+  const superAdminResponse = handleSuperAdmin(path, method, init)
+  if (superAdminResponse) return superAdminResponse
+
+  const companyAdminResponse = handleCompanyAdmin(path, method, init)
+  if (companyAdminResponse) return companyAdminResponse
+
+  // Keep unhandled calls visibly failing instead of silently hitting the network.
+  return error(`Demo mode: no handler for ${method} ${path}`, 404)
+}

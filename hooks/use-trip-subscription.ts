@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState, useCallback } from "react"
 import { getAccessToken, getGraphqlEndpoint } from "@/lib/auth-client"
+import { isDemoMode } from "@/lib/demo/mode"
+import { demoGraphqlTrip, demoTripById, subscribeDemo } from "@/lib/demo/store"
 
 const TRIP_SUBSCRIPTION = `#graphql
   subscription Trip($tripId: ID!) {
@@ -121,6 +123,27 @@ export function useTripSubscription({
       reconnectAttemptsRef.current = 0
       cleanup()
       return
+    }
+
+    if (isDemoMode()) {
+      const sync = () => {
+        const trip = demoTripById(String(tripId))
+        if (!trip) {
+          setData(null)
+          return
+        }
+        const payload = demoGraphqlTrip(trip) as unknown as TripSubscriptionData
+        setData(payload)
+        setIsConnected(true)
+        setError(null)
+        onUpdateRef.current?.(payload)
+      }
+      sync()
+      const unsubscribe = subscribeDemo(sync)
+      return () => {
+        unsubscribe()
+        setIsConnected(false)
+      }
     }
 
     // Prevent multiple simultaneous connection attempts
@@ -293,5 +316,6 @@ export function useTripSubscription({
     data,
     isConnected,
     error,
+    reconnect: () => setReconnectTrigger((value) => value + 1),
   }
 }
