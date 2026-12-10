@@ -166,10 +166,10 @@ export default function CompanyPackagesPage() {
     return (
       <div className="flex h-screen w-full items-center justify-center bg-background">
         <div className="mx-auto w-full max-w-4xl space-y-4 p-4">
-          <Skeleton className="h-16 w-full rounded-lg" />
+          <Skeleton className="h-14 w-full rounded-2xl" />
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             {[0, 1].map((index) => (
-              <Skeleton key={index} className="h-32 w-full rounded-lg" />
+              <Skeleton key={index} className="h-32 w-full rounded-2xl" />
             ))}
           </div>
         </div>
@@ -180,7 +180,7 @@ export default function CompanyPackagesPage() {
   if (!companyId) {
     return (
       <main className="flex min-h-screen items-center justify-center bg-background p-4">
-        <div className="w-full max-w-lg space-y-4 rounded-xl border border-border bg-card p-6 text-center">
+        <div className="w-full max-w-lg space-y-4 rounded-2xl border border-border bg-card p-6 text-center">
           <h1 className="text-xl font-semibold">
             {user.isSuperAdmin ? "Choose a company" : "Company access required"}
           </h1>
@@ -225,9 +225,9 @@ export default function CompanyPackagesPage() {
   return (
     <main className="min-h-screen bg-background">
       <AppHeader showViewSwitcher={false} />
-      <div className="mx-auto max-w-6xl space-y-6 p-4 sm:p-6">
+      <div className="mx-auto max-w-5xl space-y-5 p-4 pb-16 sm:p-6">
         <div className="flex flex-wrap items-center gap-3">
-          <Button variant="outline" size="icon" aria-label="Back" onClick={() => router.push(backHref)}>
+          <Button variant="outline" size="icon" className="rounded-full" aria-label="Back" onClick={() => router.push(backHref)}>
             <ArrowLeft />
           </Button>
           <div className="min-w-0 flex-1">
@@ -235,9 +235,7 @@ export default function CompanyPackagesPage() {
               <Package className="h-5 w-5" />
               Package reports
             </h1>
-            <p className="text-sm text-muted-foreground">
-              Company package activity by date, trip, car, and driver (including booking-independent deliveries).
-            </p>
+            <p className="text-sm text-muted-foreground">Package activity by date, trip, car and driver.</p>
           </div>
         </div>
 
@@ -269,7 +267,7 @@ export default function CompanyPackagesPage() {
               </div>
             </div>
             {selectedGroup && (
-              <div className="flex flex-wrap items-center gap-2 rounded-md border border-border bg-muted/30 px-3 py-2 text-sm">
+              <div className="flex flex-wrap items-center gap-2 rounded-full border border-border bg-muted/30 px-3 py-1.5 text-sm">
                 <span className="text-muted-foreground">Filtered to:</span>
                 <span className="font-medium">{selectedGroup.label}</span>
                 <Button type="button" variant="ghost" size="sm" className="h-7 px-2" onClick={() => setSelectedGroup(null)}>
@@ -294,14 +292,14 @@ export default function CompanyPackagesPage() {
         )}
 
         <div className="grid gap-4 sm:grid-cols-2">
-          <SummaryCard title="Total packages (in scope)" value={data.totalPackages} loading={loading} />
-          <SummaryCard title="In-progress packages" value={data.inProgressPackages} loading={loading} />
+          <SummaryCard title="Total packages" value={data.totalPackages} loading={loading} />
+          <SummaryCard title="In progress" value={data.inProgressPackages} loading={loading} />
         </div>
 
-        <Card>
+        <Card className="overflow-hidden">
           <CardHeader className="pb-3">
             <CardTitle className="text-lg">By trip / car / driver</CardTitle>
-            <p className="text-sm text-muted-foreground">Click a group to filter the packages list. Groups are based on the latest carrier leg.</p>
+            <p className="text-sm text-muted-foreground">Click a group to filter the list.</p>
           </CardHeader>
           <CardContent className="px-0">
             <Table>
@@ -363,7 +361,7 @@ export default function CompanyPackagesPage() {
           </CardContent>
         </Card>
 
-        <Card>
+        <Card className="overflow-hidden">
           <CardHeader className="pb-3">
             <CardTitle className="text-lg">Packages {selectedGroup ? `(${filteredPackages.length} filtered)` : `(${data.packages.length})`}</CardTitle>
           </CardHeader>

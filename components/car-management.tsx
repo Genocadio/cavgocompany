@@ -7,7 +7,7 @@ import { formatSpeed, parseTimestampToDate } from "@/lib/utils"
 import SpeedBearingDisplay from "@/components/speed-bearing-display"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
-import { History, MapIcon, Navigation, Activity, ArrowRight, Search, SlidersHorizontal, X, AlertTriangle, Package } from "lucide-react"
+import { History, MapIcon, Navigation, Search, AlertTriangle, Package } from "lucide-react"
 import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
 
@@ -79,10 +79,8 @@ export default function CarManagement({
 }) {
   const router = useRouter()
   const [searchQuery, setSearchQuery] = useState("")
-  const [searchOpen, setSearchOpen] = useState(false)
   const [filterTripsOnly, setFilterTripsOnly] = useState(false)
   const [filterNoTrips, setFilterNoTrips] = useState(false)
-  const [filtersOpen, setFiltersOpen] = useState(false)
 
   const filteredCars = useMemo(() => {
     let result = cars
@@ -118,88 +116,51 @@ export default function CarManagement({
   }, [filteredCars, searchQuery])
 
   return (
-    <div className="relative w-full h-full">
-      <div className="absolute top-6 left-6 z-40 pointer-events-none">
-        <div className="pointer-events-auto">
-          {!filtersOpen && (
-            <button
-              onClick={() => setFiltersOpen(true)}
-              className="bg-primary text-primary-foreground p-3 rounded-full shadow-lg hover:bg-primary/90 transition-all relative"
-              title="Filter cars"
+    <div className="h-full w-full overflow-y-auto">
+      <div className="mx-auto w-full max-w-6xl px-4 pb-24 pt-4 sm:px-6">
+        {/* One compact toolbar replaces the floating search and filter buttons. */}
+        <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center gap-2 rounded-full border border-border bg-card px-4 py-2 shadow-sm">
+            <Search className="h-4 w-4 shrink-0 text-muted-foreground" />
+            <Input
+              placeholder="Search plate"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="h-6 w-full border-0 bg-transparent p-0 text-sm shadow-none focus-visible:ring-0 sm:w-52"
+            />
+          </div>
+          <div className="flex items-center gap-2">
+            <Button
+              variant={filterTripsOnly ? "default" : "outline"}
+              size="sm"
+              className="rounded-full"
+              onClick={() => {
+                setFilterTripsOnly((prev) => !prev)
+                setFilterNoTrips(false)
+              }}
             >
-              <SlidersHorizontal className="w-5 h-5" />
-              {(filterTripsOnly || filterNoTrips) && (
-                <span className="absolute -top-1 -right-1 h-2.5 w-2.5 rounded-full bg-emerald-400 ring-2 ring-background" aria-hidden="true" />
-              )}
-            </button>
-          )}
-
-          {filtersOpen && (
-            <div className="flex items-center gap-2 bg-background border border-border rounded-lg shadow-lg p-2">
-              <Button
-                variant={filterTripsOnly ? "default" : "outline"}
-                size="sm"
-                className={filterTripsOnly ? "bg-primary text-primary-foreground" : ""}
-                onClick={() => {
-                  setFilterTripsOnly((prev) => !prev)
-                  setFilterNoTrips(false)
-                }}
-              >
-                With Trips
-              </Button>
-              <Button
-                variant={filterNoTrips ? "default" : "outline"}
-                size="sm"
-                className={filterNoTrips ? "bg-primary text-primary-foreground" : ""}
-                onClick={() => {
-                  setFilterNoTrips((prev) => !prev)
-                  setFilterTripsOnly(false)
-                }}
-              >
-                No Trips
-              </Button>
-              <Button variant="ghost" size="icon-sm" onClick={() => setFiltersOpen(false)}>
-                <X className="w-4 h-4" />
-              </Button>
-            </div>
-          )}
+              With trips
+            </Button>
+            <Button
+              variant={filterNoTrips ? "default" : "outline"}
+              size="sm"
+              className="rounded-full"
+              onClick={() => {
+                setFilterNoTrips((prev) => !prev)
+                setFilterTripsOnly(false)
+              }}
+            >
+              No trips
+            </Button>
+          </div>
         </div>
-      </div>
 
-      {!searchOpen && (
-        <button
-          onClick={() => setSearchOpen(true)}
-          className="absolute top-6 right-6 z-40 bg-primary text-primary-foreground p-3 rounded-full shadow-lg hover:bg-primary/90 transition-all"
-          title="Search cars by plate number"
-        >
-          <Search className="w-5 h-5" />
-        </button>
-      )}
+        <p className="mb-3 px-1 text-xs text-muted-foreground">
+          {sortedCars.length} vehicle{sortedCars.length === 1 ? "" : "s"}
+        </p>
 
-      {searchOpen && (
-        <div className="absolute top-6 right-6 z-40 flex gap-2 bg-background border border-border rounded-lg shadow-lg p-2">
-          <Input
-            placeholder="Search plate number..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-64 border-0 bg-transparent focus:ring-0"
-            autoFocus
-          />
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            onClick={() => {
-              setSearchOpen(false)
-              setSearchQuery("")
-            }}
-          >
-            <X className="w-4 h-4" />
-          </Button>
-        </div>
-      )}
-
-      {/* Cars Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 p-6 overflow-y-auto max-h-full">
+        {/* Cars Grid */}
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
         {sortedCars.map((car) => (
           <Card
             key={car.id}
@@ -351,6 +312,7 @@ export default function CarManagement({
             </CardContent>
           </Card>
         ))}
+        </div>
       </div>
     </div>
   )

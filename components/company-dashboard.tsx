@@ -9,7 +9,7 @@ import AppHeader from "@/components/app-header"
 import CarDetails from "@/components/car-details"
 import TripDetailsDialog from "@/components/trip-details-dialog"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
-import { ChevronRight } from "lucide-react"
+import { ChevronRight, LayoutDashboard } from "lucide-react"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import CarIcon from "@/components/car-icon"
 import { useCompanyCars, type CarWithTripId } from "@/hooks/use-company-cars"
@@ -213,13 +213,15 @@ export default function CompanyDashboard({
   return (
     <main className="flex h-screen w-full bg-background flex-col">
       <div className="flex-1 flex flex-col overflow-hidden">
-        <AppHeader
-          activeTab={activeTab}
-          onToggleView={toggleView}
-          showViewSwitcher={true}
-          title={companyName || undefined}
-          backHref={showCompanySwitcher ? backHref : undefined}
-        />
+        {activeTab !== "map" && (
+          <AppHeader
+            activeTab={activeTab}
+            onToggleView={toggleView}
+            showViewSwitcher={true}
+            title={companyName || undefined}
+            backHref={showCompanySwitcher ? backHref : undefined}
+          />
+        )}
 
         <div className="flex-1 overflow-hidden relative">
           {viewingCarDetails ? (
@@ -233,7 +235,7 @@ export default function CompanyDashboard({
           ) : carsLoading && fetchedCars.length === 0 ? (
             <div className="grid grid-cols-1 gap-4 p-4 md:grid-cols-2 xl:grid-cols-3">
               {Array.from({ length: 6 }).map((_, i) => (
-                <Skeleton key={i} className="h-36 w-full rounded-lg" />
+                <Skeleton key={i} className="h-36 w-full rounded-2xl" />
               ))}
             </div>
           ) : (
@@ -248,7 +250,25 @@ export default function CompanyDashboard({
                   onViewTrip={handleViewTrip}
                 />
               </TabsContent>
-              <TabsContent value="map" className="m-0 h-full p-4">
+              <TabsContent value="map" className="relative m-0 h-full">
+                {/* Floating pill replaces the top bar so the map fills the screen. */}
+                <div className="pointer-events-none absolute left-3 top-3 z-[1200] flex max-w-[calc(100%-1.5rem)] items-center gap-2">
+                  <div className="pointer-events-auto flex items-center gap-2 rounded-full border border-border bg-card/90 py-1.5 pl-1.5 pr-3 shadow-lg backdrop-blur-xl">
+                    <button
+                      onClick={toggleView}
+                      className="flex h-8 w-8 items-center justify-center rounded-full bg-primary text-primary-foreground"
+                      aria-label="Back to fleet list"
+                    >
+                      <LayoutDashboard className="h-4 w-4" />
+                    </button>
+                    <div className="min-w-0">
+                      <p className="truncate text-xs font-semibold leading-tight">{companyName || "Fleet"}</p>
+                      <p className="text-[10px] leading-tight text-muted-foreground">
+                        {carsView.length} vehicle{carsView.length === 1 ? "" : "s"}
+                      </p>
+                    </div>
+                  </div>
+                </div>
                 <MapView
                   cars={carsView}
                   focusedCarId={mapFocusId}

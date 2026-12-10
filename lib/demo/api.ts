@@ -189,6 +189,23 @@ function handleSuperAdmin(path: string, method: string, init?: RequestInit): Res
     return noContent()
   }
 
+  if (path === "/main/super-admin/super-admins" && method === "GET") {
+    return json(
+      store.users
+        .filter((user) =>
+          user.roles.some((role) => role.toUpperCase().replace(/^ROLE_/, "") === "SUPER_ADMIN"),
+        )
+        .map((user) => ({
+          userId: user.userId,
+          firstName: user.firstName,
+          lastName: user.lastName,
+          email: user.email,
+          phone: user.phone,
+          enabled: user.enabled,
+        })),
+    )
+  }
+
   const userMatch = path.match(/^\/main\/super-admin\/users\/(\d+)$/)
   if (userMatch && method === "GET") {
     const user = demoUserById(Number(userMatch[1]))
@@ -244,10 +261,29 @@ function handleCompanyAdmin(path: string, method: string, init?: RequestInit): R
     return json(staffWithVehicle(member))
   }
 
+  const statusMatch = path.match(/^\/main\/company-admin\/companies\/(\d+)\/staff\/(\d+)\/status$/)
+  if (statusMatch && method === "PUT") {
+    const member = store.staff.find((entry) => entry.id === Number(statusMatch[2]))
+    if (!member) return error("Staff member not found", 404)
+    const status = String(bodyOf(init).status ?? "").toUpperCase()
+    if (!["ACTIVE", "INACTIVE", "SUSPENDED", "PENDING_VERIFICATION"].includes(status)) {
+      return error("Invalid status")
+    }
+    member.status = status
+    persistDemoStore()
+    notifyDemo()
+    return json(staffWithVehicle(member))
+  }
+
   const removeStaffMatch = path.match(/^\/main\/company-admin\/companies\/(\d+)\/staff\/(\d+)$/)
   if (removeStaffMatch && method === "DELETE") {
     const id = Number(removeStaffMatch[2])
-    store.staff = store.staff.filter((member) => member.id !== id)
+    const member = store.staff.find((entry) => entry.id === id)
+    if (member?.vehicleId) {
+      const car = store.cars.find((entry) => entry.id === member.vehicleId)
+      if (car) car.driverId = null
+    }
+    store.staff = store.staff.filter((entry) => entry.id !== id)
     persistDemoStore()
     notifyDemo()
     return noContent()

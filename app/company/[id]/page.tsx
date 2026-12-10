@@ -9,15 +9,14 @@ import {
   Check,
   ChevronRight,
   Loader2,
-  Mail,
   Package,
-  Phone,
   Plus,
   Settings,
   Users,
   X,
 } from "lucide-react"
 import AppHeader from "@/components/app-header"
+import { UserManagementPanel } from "@/components/user-management"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -41,32 +40,7 @@ import { ALL_PACKAGE_STATUSES, useCompanyPackages } from "@/hooks/use-company-pa
 import { useSuperAdminCompany } from "@/hooks/use-super-admin-company"
 import { authenticatedFetch, getGatewayBaseUrl } from "@/lib/auth-client"
 import { setSelectedCompanyId } from "@/lib/super-admin-company"
-
-type Role = "ADMIN" | "DRIVER" | "FLEET_MANAGER" | "SUPERVISOR" | "WORKER"
-
-interface CompanyStaff {
-  id: number
-  firstName?: string
-  lastName?: string
-  email?: string
-  phone?: string
-  status?: string
-  role?: Role | null
-  vehicle?: { id: number; licensePlate?: string } | null
-}
-
-interface CompanyRequest {
-  id: number
-  nexxauthUserId: number
-  firstName?: string
-  lastName?: string
-  email?: string
-  phone?: string
-  role?: Role | null
-  status?: string
-  companyCode?: string
-  companyName?: string
-}
+import type { AdminRequest, CompanyRequest, CompanyStaff } from "@/lib/user-management"
 
 const emptyVehicle = {
   licensePlate: "",
@@ -130,18 +104,6 @@ async function overviewApi<T>(path: string, init?: RequestInit): Promise<T> {
   return JSON.parse(text) as T
 }
 
-function displayName(person: { firstName?: string; lastName?: string; email?: string; phone?: string }, id: number) {
-  const name = [person.firstName, person.lastName].filter(Boolean).join(" ").trim()
-  return name || person.email || person.phone || `User ${id}`
-}
-
-function initials(person: { firstName?: string; lastName?: string; email?: string }, id: number) {
-  const first = person.firstName?.[0] ?? ""
-  const last = person.lastName?.[0] ?? ""
-  const value = `${first}${last}`.toUpperCase()
-  return value || String(id).slice(-2)
-}
-
 function statusVariant(status?: string): "default" | "secondary" | "destructive" | "outline" {
   if (status === "ACTIVE" || status === "ONLINE" || status === "APPROVED") return "default"
   if (status === "SUSPENDED" || status === "REJECTED") return "destructive"
@@ -174,14 +136,14 @@ function Metric({
   hint?: string
 }) {
   return (
-    <Card>
-      <CardContent className="flex items-start justify-between gap-3 py-4">
-        <div>
-          <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{label}</p>
-          <p className="mt-1 text-2xl font-semibold">{value}</p>
-          {hint ? <p className="mt-1 text-xs text-muted-foreground">{hint}</p> : null}
+    <Card className="gap-0 py-0">
+      <CardContent className="flex items-start justify-between gap-2 px-4 py-3">
+        <div className="min-w-0">
+          <p className="truncate text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{label}</p>
+          <p className="mt-0.5 text-xl font-semibold sm:text-2xl">{value}</p>
+          {hint ? <p className="mt-0.5 truncate text-xs text-muted-foreground">{hint}</p> : null}
         </div>
-        <div className="rounded-lg bg-primary/10 p-2 text-primary">
+        <div className="rounded-xl bg-primary/10 p-2 text-primary">
           <Icon className="h-4 w-4" />
         </div>
       </CardContent>
@@ -193,27 +155,52 @@ export default function CompanyOverviewPage() {
   const params = useParams()
   const router = useRouter()
   const { toast } = useToast()
-  const { isAuthenticated, isLoading: authLoading, isSuperAdmin } = useAuth()
+  const { user, isAuthenticated, isLoading: authLoading, isSuperAdmin } = useAuth()
   const companyId = Number(params.id)
+
+  // The same page serves super admins and the company's own administrators.
+  const isCompanyAdmin = user?.companyUserRole?.toUpperCase() === "ADMIN"
+  const canViewCompany = isSuperAdmin || (isCompanyAdmin && user?.companyId === companyId)
 
   useEffect(() => {
     if (isSuperAdmin && Number.isFinite(companyId) && companyId > 0) setSelectedCompanyId(companyId)
   }, [isSuperAdmin, companyId])
 
-  const { company, loading: companyLoading, error: companyError, refetch: refetchCompany } = useSuperAdminCompany(
+  const { company: loadedCompany, loading: companyLoading, error: companyError, refetch: refetchCompany } = useSuperAdminCompany(
     companyId,
     isSuperAdmin && isAuthenticated,
   )
+  // Company admins read their company from the session instead of the global list.
+  // Memoised so effects that depend on `company` do not loop.
+  const company = useMemo(
+    () =>
+      loadedCompany ??
+      (isSuperAdmin || !canViewCompany
+        ? null
+        : {
+            id: companyId,
+            companyName: user?.companyName ?? "Your company",
+            companyCode: "",
+            status: "ACTIVE",
+          }),
+    [loadedCompany, isSuperAdmin, canViewCompany, companyId, user?.companyName],
+  )
   const { cars, isLoading: carsLoading, error: carsError, refetch: refetchCars } = useCompanyCars({
-    companyId: isSuperAdmin ? companyId : null,
+    companyId: canViewCompany ? companyId : null,
   })
 
   const [staff, setStaff] = useState<CompanyStaff[]>([])
   const [accessRequests, setAccessRequests] = useState<CompanyRequest[]>([])
-  const [adminRequests, setAdminRequests] = useState<CompanyRequest[]>([])
-  const [dataLoading, setDataLoading] = useState(true)
+  const [adminRequests, setAdminRequests] = useState<AdminRequest[]>([])
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [tab, setTab] = useState("vehicles")
+
+  // /company/1?tab=users opens the users tab directly.
+  useEffect(() => {
+    const requested = new URLSearchParams(window.location.search).get("tab")
+    if (requested) setTab(requested)
+  }, [])
   const [addVehicleOpen, setAddVehicleOpen] = useState(false)
   const [vehicleForm, setVehicleForm] = useState(emptyVehicle)
   const [settingsForm, setSettingsForm] = useState(emptySettings)
@@ -236,17 +223,16 @@ export default function CompanyOverviewPage() {
     return localDateString(date)
   }, [])
   const { data: packageActivity } = useCompanyPackages({
-    companyId: isSuperAdmin ? companyId : null,
+    companyId: canViewCompany ? companyId : null,
     startDate,
     endDate,
     statuses: [...ALL_PACKAGE_STATUSES],
-    enabled: isSuperAdmin && !!companyId,
+    enabled: canViewCompany && !!companyId,
   })
 
   const loadManagement = useCallback(
-    async (showSpinner = true) => {
+    async () => {
       if (!companyId) return
-      if (showSpinner) setDataLoading(true)
       try {
         const base = `/main/company-admin/companies/${companyId}`
         const [nextStaff, nextAccess, nextAdmin] = await Promise.all([
@@ -260,17 +246,15 @@ export default function CompanyOverviewPage() {
         setError(null)
       } catch (loadError) {
         setError(loadError instanceof Error ? loadError.message : "Could not load company details")
-      } finally {
-        setDataLoading(false)
       }
     },
     [companyId],
   )
 
   useEffect(() => {
-    if (!isAuthenticated || !isSuperAdmin) return
+    if (!isAuthenticated || !canViewCompany) return
     void loadManagement()
-  }, [isAuthenticated, isSuperAdmin, loadManagement])
+  }, [isAuthenticated, canViewCompany, loadManagement])
 
   const run = useCallback(
     async (key: string, action: () => Promise<void>, success: string) => {
@@ -279,7 +263,7 @@ export default function CompanyOverviewPage() {
       setError(null)
       try {
         await action()
-        await loadManagement(false)
+        await loadManagement()
         toast({ title: "Success", description: success })
       } catch (actionError) {
         setError(actionError instanceof Error ? actionError.message : "The action could not be completed")
@@ -331,32 +315,6 @@ export default function CompanyOverviewPage() {
       setBusy(null)
     }
   }
-
-  const approveRequest = (kind: "access" | "admin", id: number) =>
-    void run(
-      `${kind}:approve:${id}`,
-      async () => {
-        const path =
-          kind === "access"
-            ? `/main/company-admin/companies/${companyId}/access-requests/${id}/approve`
-            : `/main/company-admin/companies/${companyId}/admin-access-requests/${id}/approve`
-        await overviewApi(path, { method: "POST" })
-      },
-      kind === "access" ? "Company user request approved" : "Company administrator request approved",
-    )
-
-  const rejectRequest = (kind: "access" | "admin", id: number) =>
-    void run(
-      `${kind}:reject:${id}`,
-      async () => {
-        const path =
-          kind === "access"
-            ? `/main/company-admin/companies/${companyId}/access-requests/${id}/reject`
-            : `/main/company-admin/companies/${companyId}/admin-access-requests/${id}/reject`
-        await overviewApi(path, { method: "POST" })
-      },
-      kind === "access" ? "Company user request rejected" : "Company administrator request rejected",
-    )
 
   const submitVehicle = async () => {
     if (!company) return
@@ -415,9 +373,9 @@ export default function CompanyOverviewPage() {
     return (
       <div className="flex min-h-screen w-full items-center justify-center bg-background">
         <div className="mx-auto w-full max-w-5xl space-y-4 p-4">
-          <Skeleton className="h-16 w-full rounded-lg" />
-          <Skeleton className="h-24 w-full rounded-lg" />
-          <Skeleton className="h-64 w-full rounded-lg" />
+          <Skeleton className="h-16 w-full rounded-2xl" />
+          <Skeleton className="h-24 w-full rounded-2xl" />
+          <Skeleton className="h-64 w-full rounded-2xl" />
         </div>
       </div>
     )
@@ -425,15 +383,15 @@ export default function CompanyOverviewPage() {
 
   if (!isAuthenticated) return null
 
-  if (!isSuperAdmin) {
+  if (!canViewCompany) {
     return (
       <main className="min-h-screen bg-background p-6">
         <div className="mx-auto max-w-2xl">
-          <Alert variant="destructive">
+          <Alert variant="destructive" className="rounded-2xl">
             <AlertTitle>Access denied</AlertTitle>
-            <AlertDescription>Only super administrators can view company overviews.</AlertDescription>
+            <AlertDescription>You can only open your own company.</AlertDescription>
           </Alert>
-          <Button className="mt-4" variant="outline" onClick={() => router.push("/")}>
+          <Button className="mt-4 rounded-full" variant="outline" onClick={() => router.push("/")}>
             Go to dashboard
           </Button>
         </div>
@@ -441,7 +399,7 @@ export default function CompanyOverviewPage() {
     )
   }
 
-  if (companyError || !company) {
+  if (isSuperAdmin && (companyError || !company)) {
     return (
       <main className="min-h-screen bg-background p-6">
         <div className="mx-auto max-w-2xl">
@@ -460,21 +418,35 @@ export default function CompanyOverviewPage() {
   return (
     <main className="min-h-screen bg-background">
       <AppHeader showViewSwitcher={false} backHref="/" />
-      <div className="mx-auto max-w-6xl space-y-6 p-4 sm:p-6">
+      <div className="mx-auto max-w-5xl space-y-5 p-4 pb-16 sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="text-2xl font-semibold">{company.companyName}</h1>
-              <Badge variant={statusVariant(company.status)}>{company.status || "UNKNOWN"}</Badge>
+              {company.status ? (
+                <Badge variant={statusVariant(company.status)}>{company.status}</Badge>
+              ) : null}
             </div>
-            <p className="mt-1 text-sm text-muted-foreground">Code: {company.companyCode}</p>
             <p className="mt-1 text-sm text-muted-foreground">
-              {[company.email, company.phone, company.address, company.city].filter(Boolean).join(" · ") || "No contact details"}
+              {[
+                company.companyCode ? `Code ${company.companyCode}` : null,
+                company.email,
+                company.phone,
+                company.city,
+              ]
+                .filter(Boolean)
+                .join(" · ") || "Company workspace"}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <Button onClick={() => router.push(`/company/${company.id}/fleet`)}>
-              Fleet dashboard <ChevronRight />
+            <Button variant="outline" className="rounded-full" onClick={() => setTab("users")}>
+              <Users /> Users
+            </Button>
+            <Button
+              className="rounded-full"
+              onClick={() => router.push(isSuperAdmin ? `/company/${company.id}/fleet` : "/")}
+            >
+              Live fleet <ChevronRight />
             </Button>
           </div>
         </div>
@@ -486,15 +458,15 @@ export default function CompanyOverviewPage() {
           </Alert>
         )}
 
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           <Metric icon={CarFront} label="Vehicles" value={metrics.vehicles} hint={`${metrics.online} online`} />
-          <Metric icon={Activity} label="Active trips" value={metrics.activeTrips} hint="Currently moving" />
-          <Metric icon={Users} label="Company users" value={metrics.staff} hint={`${metrics.requests} pending request${metrics.requests === 1 ? "" : "s"}`} />
-          <Metric icon={Package} label="Packages in progress" value={metrics.packages} hint="Last 30 days" />
+          <Metric icon={Activity} label="Trips" value={metrics.activeTrips} hint="Moving now" />
+          <Metric icon={Users} label="Users" value={metrics.staff} hint={`${metrics.requests} pending`} />
+          <Metric icon={Package} label="Packages" value={metrics.packages} hint="30 days" />
         </div>
 
-        <Tabs defaultValue="vehicles" className="space-y-4">
-          <TabsList className="w-full flex-wrap h-auto sm:w-auto">
+        <Tabs value={tab} onValueChange={setTab} className="space-y-4">
+          <TabsList className="h-auto w-full flex-wrap justify-start p-1 sm:w-auto">
             <TabsTrigger value="vehicles">
               <CarFront /> Vehicles ({cars.length})
             </TabsTrigger>
@@ -509,9 +481,9 @@ export default function CompanyOverviewPage() {
           <TabsContent value="vehicles" className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-sm text-muted-foreground">
-                Current fleet for {company.companyName}. Open a vehicle to manage its trips and packages.
+                {cars.length} vehicle{cars.length === 1 ? "" : "s"} in this fleet.
               </p>
-              <Button size="sm" onClick={() => setAddVehicleOpen(true)}>
+              <Button size="sm" className="rounded-full" onClick={() => setAddVehicleOpen(true)}>
                 <Plus /> Add vehicle
               </Button>
             </div>
@@ -562,7 +534,7 @@ export default function CompanyOverviewPage() {
                       <Badge variant={car.isOnline ? "default" : "secondary"}>
                         {car.isOnline ? "Online" : "Offline"}
                       </Badge>
-                      <Button size="sm" variant="outline" onClick={() => router.push(`/car/${car.id}`)}>
+                      <Button size="sm" variant="outline" className="rounded-full" onClick={() => router.push(`/car/${car.id}`)}>
                         Manage <ChevronRight />
                       </Button>
                     </div>
@@ -572,183 +544,37 @@ export default function CompanyOverviewPage() {
             )}
           </TabsContent>
 
-          <TabsContent value="users" className="space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-sm text-muted-foreground">
-                People with access to this company and their assigned vehicles.
-              </p>
-              <Button size="sm" variant="outline" onClick={() => router.push(`/admin?companyId=${company.id}`)}>
-                <Users /> Manage users
-              </Button>
-            </div>
-
-            {(dataLoading || metrics.requests > 0) && (
-              <>
-                <Card>
-                  <CardHeader className="pb-3">
-                    <CardTitle className="text-base">Company user access requests</CardTitle>
-                    <CardDescription>Approve or reject people who asked to join this company.</CardDescription>
-                  </CardHeader>
-                  <CardContent className="space-y-3">
-                    {dataLoading && accessRequests.length === 0 ? (
-                      <Skeleton className="h-20 w-full rounded-lg" />
-                    ) : accessRequests.length === 0 ? (
-                      <p className="py-4 text-center text-sm text-muted-foreground">No pending user requests.</p>
-                    ) : (
-                      accessRequests.map((request) => (
-                        <div
-                          key={request.id}
-                          className="flex flex-col gap-3 rounded-lg border border-border p-3 sm:flex-row sm:items-center sm:justify-between"
-                        >
-                          <div>
-                            <div className="flex flex-wrap items-center gap-2">
-                              <p className="font-medium">{displayName(request, request.nexxauthUserId)}</p>
-                              {request.role ? <Badge variant="outline">{request.role}</Badge> : null}
-                            </div>
-                            <p className="text-sm text-muted-foreground">
-                              {[request.email, request.phone].filter(Boolean).join(" · ")}
-                            </p>
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <Button
-                              size="sm"
-                              disabled={busy !== null}
-                              onClick={() => approveRequest("access", request.id)}
-                            >
-                              {busy === `access:approve:${request.id}` ? <Loader2 className="animate-spin" /> : <Check />}
-                              Approve
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              disabled={busy !== null}
-                              onClick={() => rejectRequest("access", request.id)}
-                            >
-                              {busy === `access:reject:${request.id}` ? <Loader2 className="animate-spin" /> : <X />}
-                              Reject
-                            </Button>
-                          </div>
-                        </div>
-                      ))
-                    )}
-                  </CardContent>
-                </Card>
-
-                <Card>
-                  <CardHeader className="pb-3">
-                    <CardTitle className="text-base">Company administrator requests</CardTitle>
-                    <CardDescription>Approve or reject requests for administrator access.</CardDescription>
-                  </CardHeader>
-                  <CardContent className="space-y-3">
-                    {dataLoading && adminRequests.length === 0 ? (
-                      <Skeleton className="h-20 w-full rounded-lg" />
-                    ) : adminRequests.length === 0 ? (
-                      <p className="py-4 text-center text-sm text-muted-foreground">
-                        No pending administrator requests.
-                      </p>
-                    ) : (
-                      adminRequests.map((request) => (
-                        <div
-                          key={request.id}
-                          className="flex flex-col gap-3 rounded-lg border border-border p-3 sm:flex-row sm:items-center sm:justify-between"
-                        >
-                          <div>
-                            <div className="flex flex-wrap items-center gap-2">
-                              <p className="font-medium">{displayName(request, request.nexxauthUserId)}</p>
-                              <Badge variant="outline">ADMIN</Badge>
-                            </div>
-                            <p className="text-sm text-muted-foreground">
-                              {[request.email, request.phone].filter(Boolean).join(" · ")}
-                            </p>
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <Button
-                              size="sm"
-                              disabled={busy !== null}
-                              onClick={() => approveRequest("admin", request.id)}
-                            >
-                              {busy === `admin:approve:${request.id}` ? <Loader2 className="animate-spin" /> : <Check />}
-                              Approve
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              disabled={busy !== null}
-                              onClick={() => rejectRequest("admin", request.id)}
-                            >
-                              {busy === `admin:reject:${request.id}` ? <Loader2 className="animate-spin" /> : <X />}
-                              Reject
-                            </Button>
-                          </div>
-                        </div>
-                      ))
-                    )}
-                  </CardContent>
-                </Card>
-              </>
-            )}
-
-            {dataLoading && staff.length === 0 ? (
-              <Skeleton className="h-24 w-full rounded-xl" />
-            ) : staff.length === 0 ? (
-              <Card>
-                <CardContent className="py-12 text-center text-sm text-muted-foreground">
-                  No company users yet.
-                </CardContent>
-              </Card>
-            ) : (
-              staff.map((member) => (
-                <Card key={member.id}>
-                  <CardContent className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between">
-                    <div className="flex items-start gap-3">
-                      <div className="flex h-10 w-10 items-center justify-center rounded-full bg-primary/10 text-sm font-semibold text-primary">
-                        {initials(member, member.id)}
-                      </div>
-                      <div>
-                        <div className="flex flex-wrap items-center gap-2">
-                          <p className="font-medium">{displayName(member, member.id)}</p>
-                          {member.role ? <Badge variant="outline">{member.role}</Badge> : null}
-                          <Badge variant={statusVariant(member.status)}>{member.status || "ACTIVE"}</Badge>
-                        </div>
-                        <div className="mt-1 flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
-                          {member.email ? (
-                            <span className="inline-flex items-center gap-1">
-                              <Mail className="h-3.5 w-3.5" /> {member.email}
-                            </span>
-                          ) : null}
-                          {member.phone ? (
-                            <span className="inline-flex items-center gap-1">
-                              <Phone className="h-3.5 w-3.5" /> {member.phone}
-                            </span>
-                          ) : null}
-                        </div>
-                        {member.vehicle?.licensePlate ? (
-                          <p className="mt-1 inline-flex items-center gap-1 text-sm text-muted-foreground">
-                            <CarFront className="h-3.5 w-3.5" /> Vehicle {member.vehicle.licensePlate}
-                          </p>
-                        ) : null}
-                      </div>
-                    </div>
-                    <Button size="sm" variant="outline" onClick={() => router.push(`/admin?companyId=${company.id}`)}>
-                      Manage <ChevronRight />
-                    </Button>
-                  </CardContent>
-                </Card>
-              ))
-            )}
+          <TabsContent value="users" className="mt-2">
+            <UserManagementPanel
+              companyId={companyId}
+              staff={staff}
+              accessRequests={accessRequests}
+              adminRequests={adminRequests}
+              loading={false}
+              busy={busy}
+              isSuperAdmin={isSuperAdmin}
+              viewerRole={isSuperAdmin ? null : user?.companyUserRole}
+              currentUserId={user?.userId}
+              performAction={run}
+            />
           </TabsContent>
 
           <TabsContent value="settings" className="space-y-4">
             <Card>
               <CardHeader>
                 <CardTitle className="text-base">Company details</CardTitle>
-                <CardDescription>Update the company name and contact information.</CardDescription>
+                <CardDescription>
+                  {isSuperAdmin
+                    ? "Update the company name and contact information."
+                    : "Contact details for your company."}
+                </CardDescription>
               </CardHeader>
               <CardContent className="grid gap-3 sm:grid-cols-2">
                 <div className="space-y-1 sm:col-span-2">
                   <Label htmlFor="settingsCompanyName">Company name</Label>
                   <Input
                     id="settingsCompanyName"
+                    disabled={!isSuperAdmin}
                     value={settingsForm.companyName}
                     onChange={(event) =>
                       setSettingsForm((form) => ({ ...form, companyName: event.target.value }))
@@ -760,6 +586,7 @@ export default function CompanyOverviewPage() {
                   <Input
                     id="settingsCompanyEmail"
                     type="email"
+                    disabled={!isSuperAdmin}
                     value={settingsForm.email}
                     onChange={(event) =>
                       setSettingsForm((form) => ({ ...form, email: event.target.value }))
@@ -770,6 +597,7 @@ export default function CompanyOverviewPage() {
                   <Label htmlFor="settingsCompanyPhone">Phone</Label>
                   <Input
                     id="settingsCompanyPhone"
+                    disabled={!isSuperAdmin}
                     value={settingsForm.phone}
                     onChange={(event) =>
                       setSettingsForm((form) => ({ ...form, phone: event.target.value }))
@@ -780,6 +608,7 @@ export default function CompanyOverviewPage() {
                   <Label htmlFor="settingsCompanyCity">City</Label>
                   <Input
                     id="settingsCompanyCity"
+                    disabled={!isSuperAdmin}
                     value={settingsForm.city}
                     onChange={(event) =>
                       setSettingsForm((form) => ({ ...form, city: event.target.value }))
@@ -795,21 +624,29 @@ export default function CompanyOverviewPage() {
                   <Label htmlFor="settingsCompanyAddress">Address</Label>
                   <Input
                     id="settingsCompanyAddress"
+                    disabled={!isSuperAdmin}
                     value={settingsForm.address}
                     onChange={(event) =>
                       setSettingsForm((form) => ({ ...form, address: event.target.value }))
                     }
                   />
                 </div>
-                <div className="flex justify-end sm:col-span-2">
-                  <Button onClick={() => void saveSettings()} disabled={busy !== null}>
-                    {busy === "settings:save" ? <Loader2 className="animate-spin" /> : <Check />}
-                    Save changes
-                  </Button>
+                <div className="flex items-center justify-end gap-3 sm:col-span-2">
+                  {isSuperAdmin ? (
+                    <Button className="rounded-full" onClick={() => void saveSettings()} disabled={busy !== null}>
+                      {busy === "settings:save" ? <Loader2 className="animate-spin" /> : <Check />}
+                      Save changes
+                    </Button>
+                  ) : (
+                    <p className="text-xs text-muted-foreground">
+                      Contact a super admin to change company details.
+                    </p>
+                  )}
                 </div>
               </CardContent>
             </Card>
 
+            {isSuperAdmin && (
             <Card>
               <CardHeader>
                 <CardTitle className="text-base">Company status</CardTitle>
@@ -835,6 +672,7 @@ export default function CompanyOverviewPage() {
                 )}
               </CardContent>
             </Card>
+            )}
           </TabsContent>
         </Tabs>
       </div>

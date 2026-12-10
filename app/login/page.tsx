@@ -123,7 +123,7 @@ export default function LoginPage() {
         <Card className="w-full max-w-md">
           <CardHeader className="space-y-1">
             <div className="flex items-center justify-center mb-4">
-              <Skeleton className="w-12 h-12 rounded-lg" />
+              <Skeleton className="w-12 h-12 rounded-xl" />
             </div>
             <Skeleton className="h-8 w-48 mx-auto" />
             <Skeleton className="h-4 w-full" />
@@ -141,8 +141,8 @@ export default function LoginPage() {
       <Card className="w-full max-w-md">
         <CardHeader className="space-y-1">
           <div className="flex items-center justify-center mb-4">
-            <div className="bg-primary/10 p-3 rounded-xl border border-primary/20">
-              <div className="w-12 h-12 bg-primary rounded-lg flex items-center justify-center shadow-lg shadow-primary/20 overflow-hidden">
+            <div className="rounded-2xl border border-primary/20 bg-primary/10 p-3">
+              <div className="flex h-12 w-12 items-center justify-center overflow-hidden rounded-xl bg-primary shadow-lg shadow-primary/20">
                 <Image src="/logo.webp" alt="Cavgo" width={48} height={48} priority />
               </div>
             </div>
@@ -152,8 +152,8 @@ export default function LoginPage() {
           </CardTitle>
           <CardDescription className="text-center">
             {isRegistering
-              ? "Register with your company code to request company administrator access."
-              : "Sign in to access your fleet management dashboard"}
+              ? "Register with your company code."
+              : "Sign in to manage your fleet."}
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -267,15 +267,14 @@ export default function LoginPage() {
             )}
           </form>
           {isDemoMode() && (
-            <div className="mt-4 space-y-2 rounded-lg border border-dashed border-amber-500/50 bg-amber-500/5 p-3">
-              <p className="text-xs font-medium text-amber-700 dark:text-amber-300">
-                Local demo mode — no backend required
-              </p>
+            <div className="mt-4 space-y-2 rounded-xl border border-dashed border-amber-500/50 bg-amber-500/5 p-3">
+              <p className="text-xs font-medium text-amber-700 dark:text-amber-300">Demo mode</p>
               <div className="grid grid-cols-2 gap-2">
                 <Button
                   type="button"
                   variant="outline"
                   size="sm"
+                  className="rounded-full"
                   disabled={isSubmitting}
                   onClick={() => void signInToDemo("SUPER_ADMIN")}
                 >
@@ -285,6 +284,7 @@ export default function LoginPage() {
                   type="button"
                   variant="outline"
                   size="sm"
+                  className="rounded-full"
                   disabled={isSubmitting}
                   onClick={() => void signInToDemo("COMPANY_ADMIN")}
                 >

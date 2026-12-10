@@ -7,7 +7,7 @@ import type { MapRef } from "react-map-gl/maplibre"
 import type { Car } from "@/lib/data"
 import type { WaypointProgressDto } from "@/types"
 import { Card } from "@/components/ui/card"
-import { Navigation, Search, Ticket, Maximize2, MapPin, Clock } from "lucide-react"
+import { ChevronUp, Layers, LocateFixed, Navigation, Search, Ticket, Maximize2, MapPin, Clock } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { useToast } from "@/hooks/use-toast"
 import { useTripDetails } from "@/hooks/use-trip-details"
@@ -152,15 +152,27 @@ export default function MapView({
   onFocusedCarTripUpdate?: (carId: string, tripData: any) => void
 }) {
   const mapRef = useRef<MapRef>(null)
+  const containerRef = useRef<HTMLDivElement>(null)
   const [searchOpen, setSearchOpen] = useState(false)
   const [bookingDialogOpen, setBookingDialogOpen] = useState(false)
   const [showLocationWarning, setShowLocationWarning] = useState(false)
   const [popupInfo, setPopupInfo] = useState<Car | null>(null)
   const [mapStyle, setMapStyle] = useState<'street' | 'satellite'>('street')
   const [hoveredCar, setHoveredCar] = useState<Car | null>(null)
+  const [dockOpen, setDockOpen] = useState(false)
 
   const { resolvedTheme } = useTheme()
   const isDark = resolvedTheme === "dark"
+
+  // The map fills the screen, so it must follow container size changes
+  // (the top bar is hidden in map mode).
+  useEffect(() => {
+    const element = containerRef.current
+    if (!element) return
+    const observer = new ResizeObserver(() => mapRef.current?.resize())
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [])
 
   // Filter cars with and without location
   const carsWithLocation = useMemo(
@@ -467,7 +479,7 @@ export default function MapView({
   }, [focusedCar, tripData])
 
   return (
-    <div className="relative w-full h-full rounded-xl overflow-hidden border border-border bg-card shadow-inner">
+    <div ref={containerRef} className="relative h-full w-full overflow-hidden bg-card">
       <Map
         ref={mapRef}
         initialViewState={initialViewState}
@@ -686,7 +698,7 @@ return (
       </Map>
 
       {/* Floating controls */}
-      <div className="absolute top-6 right-6 z-[1000] flex gap-2">
+      <div className="absolute right-3 top-3 z-[1000] hidden gap-2 sm:flex">
         <Button
           variant="outline"
           size="icon"
@@ -736,7 +748,7 @@ return (
 
       {/* Location warning button - only show if there are cars without location */}
       {carsWithoutLocation.length > 0 && (
-        <div className="absolute top-6 left-6 z-[1000]">
+        <div className="absolute left-3 top-[68px] z-[1000]">
           <Button
             variant="outline"
             size="sm"
@@ -751,7 +763,7 @@ return (
 
       {/* Cars visible counter - bottom left */}
       {carsWithLocation.length > 0 && (
-        <div className="absolute bottom-6 left-6 z-[1000]">
+        <div className="absolute bottom-4 left-3 z-[1000] hidden sm:block">
           <div className="bg-background/90 backdrop-blur-xl border border-border rounded-lg px-3 py-2 shadow-lg">
             <p className="text-xs text-muted-foreground font-medium">
               {focusedCar ? (
@@ -768,6 +780,41 @@ return (
           </div>
         </div>
       )}
+
+      {/* Mobile dock: compact icons that expand to labelled pills. */}
+      <div className="pointer-events-none absolute inset-x-0 bottom-4 z-[1000] flex justify-center px-3 sm:hidden">
+        <div className="pointer-events-auto flex items-center gap-1 rounded-full border border-border bg-card/95 p-1.5 shadow-xl backdrop-blur-xl">
+          {[
+            { key: "search", label: "Search", icon: Search, onClick: () => setSearchOpen(true) },
+            {
+              key: "style",
+              label: mapStyle === "street" ? "Satellite" : "Street",
+              icon: Layers,
+              onClick: () => setMapStyle(mapStyle === "street" ? "satellite" : "street"),
+            },
+            { key: "fit", label: "Show all", icon: LocateFixed, onClick: handleZoomOut },
+          ].map(({ key, label, icon: Icon, onClick }) => (
+            <button
+              key={key}
+              type="button"
+              onClick={onClick}
+              className="flex h-9 items-center justify-center gap-1.5 rounded-full px-3 text-xs font-medium transition-colors hover:bg-muted active:bg-muted"
+            >
+              <Icon className="h-4 w-4" />
+              {dockOpen && <span className="whitespace-nowrap">{label}</span>}
+            </button>
+          ))}
+          <button
+            type="button"
+            onClick={() => setDockOpen((open) => !open)}
+            aria-label={dockOpen ? "Collapse map tools" : "Expand map tools"}
+            aria-expanded={dockOpen}
+            className="flex h-9 w-9 items-center justify-center rounded-full bg-primary text-primary-foreground"
+          >
+            <ChevronUp className={`h-4 w-4 transition-transform ${dockOpen ? "rotate-180" : ""}`} />
+          </button>
+        </div>
+      </div>
 
       {/* Search dialog listing plate numbers */}
       <CommandDialog open={searchOpen} onOpenChange={setSearchOpen} className="max-w-sm">

@@ -33,7 +33,6 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Skeleton } from "@/components/ui/skeleton"
 import { SkeletonBookingSummary } from "@/components/ui/skeleton-card"
-import { Switch } from "@/components/ui/switch"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useAuth } from "@/context/auth-context"
@@ -46,7 +45,6 @@ import { useTripsByCar } from "@/hooks/use-trips-by-car"
 import {
   useVehicleDetail,
   type VehicleDetailUpdate,
-  type VehicleSettings,
   type VehicleStatus,
   type VehicleType,
 } from "@/hooks/use-vehicle-detail"
@@ -66,14 +64,6 @@ const ACTIVE_PACKAGE_STATUSES = new Set<string>([
   "DESTINATION_OFFICE",
   "READY_FOR_COLLECTION",
 ])
-
-const EMPTY_DEVICE_SETTINGS: VehicleSettings = {
-  logout: false,
-  devmode: false,
-  deactivate: false,
-  appmode: false,
-  simulate: false,
-}
 
 function humanize(value?: string | null): string {
   if (!value) return "—"
@@ -140,13 +130,11 @@ export default function CarManagementPage() {
 
   const {
     vehicle,
-    settings,
     loading: vehicleLoading,
     error: vehicleError,
     refetch: refetchVehicle,
     updateVehicle,
     updateStatus,
-    saveSettings,
     assignDriver,
     unassignDriver,
   } = useVehicleDetail(carId, !!carId)
@@ -469,9 +457,6 @@ export default function CarManagementPage() {
   const [settingsSaving, setSettingsSaving] = useState(false)
   const [settingsError, setSettingsError] = useState<string | null>(null)
   const [statusBusy, setStatusBusy] = useState<VehicleStatus | null>(null)
-  const [deviceSettings, setDeviceSettings] = useState<VehicleSettings>(EMPTY_DEVICE_SETTINGS)
-  const [deviceSaving, setDeviceSaving] = useState(false)
-  const [deviceError, setDeviceError] = useState<string | null>(null)
 
   useEffect(() => {
     if (vehicle) {
@@ -499,10 +484,6 @@ export default function CarManagementPage() {
       })
     }
   }, [vehicle, selectedCar, serviceType])
-
-  useEffect(() => {
-    setDeviceSettings(settings ?? EMPTY_DEVICE_SETTINGS)
-  }, [settings])
 
   const handleSaveSettings = async () => {
     if (!settingsForm.make.trim() || !settingsForm.model.trim() || !settingsForm.licensePlate.trim()) {
@@ -548,30 +529,15 @@ export default function CarManagementPage() {
     }
   }
 
-  const handleSaveDeviceSettings = async () => {
-    setDeviceSaving(true)
-    setDeviceError(null)
-    try {
-      await saveSettings(deviceSettings)
-      toast({ title: "Device settings saved", description: `Settings for ${plateNumber} were updated.` })
-    } catch (deviceSaveError) {
-      setDeviceError(
-        deviceSaveError instanceof Error ? deviceSaveError.message : "Could not save device settings",
-      )
-    } finally {
-      setDeviceSaving(false)
-    }
-  }
-
   if (authLoading || carsLoading) {
     return (
       <div className="flex min-h-screen flex-col bg-background">
         <AppHeader showViewSwitcher={false} />
-        <div className="mx-auto w-full max-w-7xl space-y-4 p-6">
-          <Skeleton className="h-10 w-48" />
+        <div className="mx-auto w-full max-w-6xl space-y-4 p-4 sm:p-6">
+          <Skeleton className="h-10 w-48 rounded-full" />
           <div className="space-y-4">
             {[...Array(3)].map((_, index) => (
-              <Skeleton key={index} className="h-32 w-full" />
+              <Skeleton key={index} className="h-32 w-full rounded-2xl" />
             ))}
           </div>
         </div>
@@ -595,7 +561,7 @@ export default function CarManagementPage() {
       <AppHeader showViewSwitcher={false} />
 
       <div className="border-b border-border bg-background/95 backdrop-blur">
-        <div className="mx-auto flex max-w-7xl flex-col gap-4 p-4 md:flex-row md:items-center md:justify-between">
+        <div className="mx-auto flex max-w-6xl flex-col gap-4 p-4 md:flex-row md:items-center md:justify-between">
           <div className="flex items-center gap-4">
             <Button variant="ghost" size="icon" onClick={() => router.push("/")}>
               <ArrowLeft className="h-5 w-5" />
@@ -623,17 +589,17 @@ export default function CarManagementPage() {
                 <p className="text-xs text-muted-foreground">{currentDriverPhone || "No phone number"}</p>
               </div>
             </div>
-            <Button variant="outline" onClick={() => setDriverDialogOpen(true)}>
+            <Button variant="outline" className="rounded-full" onClick={() => setDriverDialogOpen(true)}>
               <UserRound /> Change driver
             </Button>
-            <Button onClick={() => setTab("settings")}>
-              <Settings /> Vehicle settings
+            <Button className="rounded-full" onClick={() => setTab("settings")}>
+              <Settings /> Settings
             </Button>
           </div>
         </div>
       </div>
 
-      <div className="mx-auto w-full max-w-7xl flex-1 space-y-5 p-4 md:p-6">
+      <div className="mx-auto w-full max-w-6xl flex-1 space-y-5 p-4 pb-16 md:p-6">
         {vehicleError && (
           <Alert variant="destructive">
             <AlertTitle>Could not load the full vehicle record</AlertTitle>
@@ -1522,72 +1488,6 @@ export default function CarManagementPage() {
               </CardContent>
             </Card>
 
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2 text-base">
-                  <Settings className="h-4 w-4" /> Device settings
-                </CardTitle>
-                <CardDescription>
-                  Controls for the in-vehicle app. Changes are sent to the vehicle immediately.
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                {deviceError && <p className="text-sm text-destructive">{deviceError}</p>}
-                <div className="space-y-3">
-                  <ToggleRow
-                    id="vehicleLogout"
-                    label="Log out vehicle app"
-                    hint="Requires the driver to sign the vehicle in again."
-                    checked={deviceSettings.logout}
-                    onCheckedChange={(checked) =>
-                      setDeviceSettings((current) => ({ ...current, logout: checked }))
-                    }
-                  />
-                  <ToggleRow
-                    id="vehicleDeactivate"
-                    label="Deactivate vehicle"
-                    hint="Stops the vehicle from accepting new work."
-                    checked={deviceSettings.deactivate}
-                    onCheckedChange={(checked) =>
-                      setDeviceSettings((current) => ({ ...current, deactivate: checked }))
-                    }
-                  />
-                  <ToggleRow
-                    id="vehicleDevmode"
-                    label="Developer mode"
-                    hint="Enables diagnostics on the vehicle device."
-                    checked={deviceSettings.devmode}
-                    onCheckedChange={(checked) =>
-                      setDeviceSettings((current) => ({ ...current, devmode: checked }))
-                    }
-                  />
-                  <ToggleRow
-                    id="vehicleAppmode"
-                    label="App mode"
-                    hint="Keep the vehicle app in the foreground."
-                    checked={deviceSettings.appmode}
-                    onCheckedChange={(checked) =>
-                      setDeviceSettings((current) => ({ ...current, appmode: checked }))
-                    }
-                  />
-                  <ToggleRow
-                    id="vehicleSimulate"
-                    label="Simulation mode"
-                    hint="Send simulated positions instead of live GPS."
-                    checked={deviceSettings.simulate}
-                    onCheckedChange={(checked) =>
-                      setDeviceSettings((current) => ({ ...current, simulate: checked }))
-                    }
-                  />
-                </div>
-                <div className="flex justify-end">
-                  <Button onClick={() => void handleSaveDeviceSettings()} disabled={deviceSaving}>
-                    {deviceSaving ? <Loader2 className="animate-spin" /> : <Check />}
-                    Save device settings
-                  </Button>
-                </div>
-              </CardContent>
-            </Card>
           </TabsContent>
         </Tabs>
       </div>
@@ -1904,28 +1804,4 @@ function MetricCard({
   )
 }
 
-function ToggleRow({
-  id,
-  label,
-  hint,
-  checked,
-  onCheckedChange,
-}: {
-  id: string
-  label: string
-  hint: string
-  checked: boolean
-  onCheckedChange: (checked: boolean) => void
-}) {
-  return (
-    <div className="flex items-center justify-between gap-4 rounded-lg border border-border p-3">
-      <div>
-        <Label htmlFor={id} className="font-medium">
-          {label}
-        </Label>
-        <p className="text-xs text-muted-foreground">{hint}</p>
-      </div>
-      <Switch id={id} checked={checked} onCheckedChange={onCheckedChange} />
-    </div>
-  )
-}
+

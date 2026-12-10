@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react"
 import Image from "next/image"
 import { useRouter } from "next/navigation"
-import { LayoutDashboard, MapIcon, Clock3, Moon, Sun, Monitor, Package, UserCog, ArrowLeft, Building2, RotateCcw, UserRound } from "lucide-react"
+import { LayoutDashboard, MapIcon, Clock3, Moon, Sun, Monitor, Package, UserCog, ArrowLeft, Building2, RotateCcw, UserRound, ShieldCheck } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { useAuth } from "@/context/auth-context"
@@ -81,7 +81,7 @@ export default function AppHeader({ activeTab = "management", onToggleView, show
   }
 
   return (
-    <header className="h-16 border-b border-border flex items-center px-6 bg-card/50 backdrop-blur-sm sticky top-0 z-10 gap-4">
+    <header className="sticky top-0 z-10 flex h-14 items-center gap-3 border-b border-border bg-card/80 px-3 backdrop-blur-xl sm:px-5">
       <div className="flex items-center gap-2 min-w-0">
         {backHref && (
           <button
@@ -102,7 +102,7 @@ export default function AppHeader({ activeTab = "management", onToggleView, show
         {showViewSwitcher && onToggleView && (
           <button
             onClick={onToggleView}
-            className="flex items-center gap-2 px-4 py-2 rounded-full border border-border bg-muted/50 hover:bg-muted transition-colors shadow-sm"
+            className="flex items-center gap-2 rounded-full border border-border bg-muted/60 px-3.5 py-1.5 shadow-sm transition-colors hover:bg-muted"
             title="Switch view"
           >
             {activeTab === "management" ? (
@@ -126,7 +126,7 @@ export default function AppHeader({ activeTab = "management", onToggleView, show
             DEMO DATA
           </span>
         )}
-        <div className="px-3 py-1 bg-secondary rounded-full text-xs font-medium border border-border hidden sm:flex items-center gap-2">
+        <div className="hidden items-center gap-2 rounded-full border border-border bg-secondary px-3 py-1 text-xs font-medium sm:flex">
           <Clock3 className="w-3.5 h-3.5" />
           {currentTime}
         </div>
@@ -199,16 +199,29 @@ export default function AppHeader({ activeTab = "management", onToggleView, show
               </>
             )}
             {(user?.companyUserRole?.toUpperCase() === "ADMIN" && user.companyId != null) || isSuperAdmin ? (
-              <DropdownMenuItem onClick={() => router.push("/admin")} className="cursor-pointer">
+              <DropdownMenuItem
+                onClick={() =>
+                  router.push(
+                    isSuperAdmin ? "/admin" : `/company/${user?.companyId}?tab=users`,
+                  )
+                }
+                className="cursor-pointer"
+              >
                 <UserCog className="w-4 h-4 mr-2" />
-                {isSuperAdmin ? "Company users" : "Company user management"}
+                Users
               </DropdownMenuItem>
             ) : null}
             {isSuperAdmin && (
-              <DropdownMenuItem onClick={() => router.push("/")} className="cursor-pointer">
-                <Building2 className="w-4 h-4 mr-2" />
-                Company dashboard
-              </DropdownMenuItem>
+              <>
+                <DropdownMenuItem onClick={() => router.push("/")} className="cursor-pointer">
+                  <Building2 className="w-4 h-4 mr-2" />
+                  Companies
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => router.push("/admins")} className="cursor-pointer">
+                  <ShieldCheck className="w-4 h-4 mr-2" />
+                  Super admins
+                </DropdownMenuItem>
+              </>
             )}
             {(user?.companyId != null || isSuperAdmin) && (
               <DropdownMenuItem onClick={() => router.push("/packages")} className="cursor-pointer">
