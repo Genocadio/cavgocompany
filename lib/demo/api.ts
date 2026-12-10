@@ -3,9 +3,16 @@
 import { demoGraphql } from "./graphql"
 import { demoMembership } from "./session"
 import {
+  demoCarById,
   demoCompanyById,
   demoNavigationTrip,
   demoUserById,
+  demoVehicleDetail,
+  demoVehicleMake,
+  demoVehicleModel,
+  demoVehicleSettings,
+  demoVehicleStatus,
+  demoVehicleType,
   getDemoStore,
   notifyDemo,
   persistDemoStore,
@@ -287,44 +294,217 @@ function handleCompanyAdmin(path: string, method: string, init?: RequestInit): R
   return null
 }
 
-function handleVehicles(path: string, method: string, init?: RequestInit): Response | null {
-  if (path !== "/main/vehicles" || method !== "POST") return null
-
+function handleVehicles(
+  path: string,
+  method: string,
+  init: RequestInit | undefined,
+  query: URLSearchParams,
+): Response | null {
   const store = getDemoStore()
-  const body = bodyOf(init)
-  const companyCode = String(body.companyCode ?? "").trim().toLowerCase()
-  const company = store.companies.find((entry) => entry.companyCode.toLowerCase() === companyCode)
-  if (!company) return error("Company not found", 404)
 
-  const plate = String(body.licensePlate ?? "").trim().toUpperCase()
-  if (!plate) return error("License plate is required")
-  if (store.cars.some((car) => car.companyId === company.id && car.plate.toUpperCase() === plate)) {
-    return error("A vehicle with this license plate already exists")
+  if (path === "/main/vehicles" && method === "POST") {
+    const body = bodyOf(init)
+    const companyCode = String(body.companyCode ?? "").trim().toLowerCase()
+    const company = store.companies.find((entry) => entry.companyCode.toLowerCase() === companyCode)
+    if (!company) return error("Company not found", 404)
+
+    const plate = String(body.licensePlate ?? "").trim().toUpperCase()
+    if (!plate) return error("License plate is required")
+    if (store.cars.some((car) => car.companyId === company.id && car.plate.toUpperCase() === plate)) {
+      return error("A vehicle with this license plate already exists")
+    }
+
+    const serviceType = String(body.serviceType ?? "PASSENGER_CARGO")
+    if (!["PASSENGER", "CARGO", "PASSENGER_CARGO"].includes(serviceType)) {
+      return error("Invalid service type")
+    }
+
+    const nextId = String(Math.max(0, ...store.cars.map((car) => Number(car.id) || 0)) + 1)
+    const make = String(body.make ?? "").trim()
+    const model = String(body.model ?? "").trim()
+    const car: DemoCar = {
+      id: nextId,
+      companyId: company.id,
+      plate,
+      make: make || undefined,
+      model: model || "Vehicle",
+      capacity: serviceType === "CARGO" ? 0 : Number(body.capacity) || 0,
+      serviceType: serviceType as DemoCar["serviceType"],
+      isOnline: false,
+      driverId: null,
+      position: [-1.9441, 30.0619],
+    }
+    store.cars.push(car)
+    persistDemoStore()
+    notifyDemo()
+    return json({ ...demoVehicleDetail(car), initialPassword: `cavgo-${Math.random().toString(36).slice(2, 8)}` }, 201)
   }
 
-  const serviceType = String(body.serviceType ?? "PASSENGER_CARGO")
-  if (!["PASSENGER", "CARGO", "PASSENGER_CARGO"].includes(serviceType)) {
-    return error("Invalid service type")
+  const detailMatch = path.match(/^\/main\/vehicles\/([^/]+)$/)
+  if (detailMatch) {
+    const car = demoCarById(decodeURIComponent(detailMatch[1]))
+    if (!car) return error("Vehicle not found", 404)
+
+    if (method === "GET") return json(demoVehicleDetail(car))
+
+    if (method === "PUT") {
+      const body = bodyOf(init)
+      const plate = String(body.licensePlate ?? car.plate).trim().toUpperCase()
+      if (!plate) return error("License plate is required")
+      if (
+        store.cars.some(
+          (other) =>
+            other.id !== car.id &&
+            other.companyId === car.companyId &&
+            other.plate.toUpperCase() === plate,
+        )
+      ) {
+        return error("A vehicle with this license plate already exists")
+      }
+
+      const make = String(body.make ?? demoVehicleMake(car)).trim()
+      const model = String(body.model ?? demoVehicleModel(car)).trim()
+      if (!make || !model) return error("Make and model are required")
+
+      const serviceType = String(body.serviceType ?? car.serviceType)
+      if (!["PASSENGER", "CARGO", "PASSENGER_CARGO"].includes(serviceType)) {
+        return error("Invalid service type")
+      }
+
+      const vehicleType = String(body.vehicleType ?? demoVehicleType(car))
+      if (!["SEDAN", "SUV", "TRUCK", "VAN", "MOTORCYCLE", "BUS", "MINIBUS"].includes(vehicleType)) {
+        return error("Invalid vehicle type")
+      }
+
+      if (body.status) {
+        const status = String(body.status)
+        if (!["AVAILABLE", "OCCUPIED", "MAINTENANCE", "OUT_OF_SERVICE"].includes(status)) {
+          return error("Invalid vehicle status")
+        }
+        car.status = status as DemoCar["status"]
+      }
+
+      car.make = make
+      car.model = model
+      car.plate = plate
+      car.serviceType = serviceType as DemoCar["serviceType"]
+      car.vehicleType = vehicleType as DemoCar["vehicleType"]
+      car.capacity = serviceType === "CARGO" ? 0 : Math.max(0, Number(body.capacity) || 0)
+
+      persistDemoStore()
+      notifyDemo()
+      return json(demoVehicleDetail(car))
+    }
+
+    if (method === "DELETE") {
+      const driver = store.staff.find((member) => member.vehicleId === car.id)
+      if (driver) driver.vehicleId = null
+      store.cars = store.cars.filter((entry) => entry.id !== car.id)
+      store.trips = store.trips.filter((trip) => trip.carId !== car.id)
+      persistDemoStore()
+      notifyDemo()
+      return noContent()
+    }
   }
 
-  const nextId = String(Math.max(0, ...store.cars.map((car) => Number(car.id) || 0)) + 1)
-  const make = String(body.make ?? "").trim()
-  const model = String(body.model ?? "").trim()
-  const car: DemoCar = {
-    id: nextId,
-    companyId: company.id,
-    plate,
-    model: [make, model].filter(Boolean).join(" ") || "Vehicle",
-    capacity: Number(body.capacity) || 0,
-    serviceType: serviceType as DemoCar["serviceType"],
-    isOnline: false,
-    driverId: null,
-    position: [-1.9441, 30.0619],
+  const statusMatch = path.match(/^\/main\/vehicles\/([^/]+)\/status$/)
+  if (statusMatch && method === "PUT") {
+    const car = demoCarById(decodeURIComponent(statusMatch[1]))
+    if (!car) return error("Vehicle not found", 404)
+    const status = String(query.get("status") ?? bodyOf(init).status ?? "")
+    if (!["AVAILABLE", "OCCUPIED", "MAINTENANCE", "OUT_OF_SERVICE"].includes(status)) {
+      return error("Invalid vehicle status")
+    }
+    car.status = status as DemoCar["status"]
+    persistDemoStore()
+    notifyDemo()
+    return json(demoVehicleDetail(car))
   }
-  store.cars.push(car)
-  persistDemoStore()
-  notifyDemo()
-  return json({ ...car, initialPassword: `cavgo-${Math.random().toString(36).slice(2, 8)}` }, 201)
+
+  const settingsMatch = path.match(/^\/main\/vehicles\/([^/]+)\/settings$/)
+  if (settingsMatch) {
+    const car = demoCarById(decodeURIComponent(settingsMatch[1]))
+    if (!car) return error("Vehicle not found", 404)
+    const current = demoVehicleSettings(car)
+
+    if (method === "GET") {
+      return json({
+        id: Number(car.id) || 0,
+        vehicleId: Number(car.id) || 0,
+        ...current,
+      })
+    }
+
+    if (method === "PUT") {
+      const body = bodyOf(init)
+      const readBoolean = (key: keyof typeof current) =>
+        typeof body[key] === "boolean" ? (body[key] as boolean) : current[key]
+      const next = {
+        logout: readBoolean("logout"),
+        devmode: readBoolean("devmode"),
+        deactivate: readBoolean("deactivate"),
+        appmode: readBoolean("appmode"),
+        simulate: readBoolean("simulate"),
+      }
+      car.settings = next
+      persistDemoStore()
+      notifyDemo()
+      return json({
+        id: Number(car.id) || 0,
+        vehicleId: Number(car.id) || 0,
+        ...next,
+      })
+    }
+  }
+
+  const assignMatch = path.match(/^\/main\/vehicles\/([^/]+)\/(assign|swap)\/([^/]+)$/)
+  if (assignMatch && (method === "POST" || method === "PUT")) {
+    const car = demoCarById(decodeURIComponent(assignMatch[1]))
+    if (!car) return error("Vehicle not found", 404)
+    const driver = store.staff.find(
+      (member) =>
+        String(member.id) === decodeURIComponent(assignMatch[3]) &&
+        String(member.role).toUpperCase() === "DRIVER",
+    )
+    if (!driver) return error("Driver not found", 404)
+
+    const previousDriver = car.driverId
+      ? store.staff.find((member) => member.id === car.driverId)
+      : null
+    if (previousDriver && previousDriver.vehicleId === car.id) previousDriver.vehicleId = null
+
+    if (driver.vehicleId && driver.vehicleId !== car.id) {
+      const previousCar = store.cars.find((entry) => entry.id === driver.vehicleId)
+      if (previousCar && previousCar.driverId === driver.id) previousCar.driverId = null
+    }
+
+    car.driverId = driver.id
+    driver.vehicleId = car.id
+    persistDemoStore()
+    notifyDemo()
+    return json({
+      vehicleId: car.id,
+      licensePlate: car.plate,
+      driverId: driver.id,
+      driverName: `${driver.firstName} ${driver.lastName}`.trim(),
+    })
+  }
+
+  const unassignMatch = path.match(/^\/main\/vehicles\/([^/]+)\/unassign$/)
+  if (unassignMatch && method === "DELETE") {
+    const car = demoCarById(decodeURIComponent(unassignMatch[1]))
+    if (!car) return error("Vehicle not found", 404)
+    const driver = car.driverId
+      ? store.staff.find((member) => member.id === car.driverId)
+      : null
+    if (driver && driver.vehicleId === car.id) driver.vehicleId = null
+    car.driverId = null
+    persistDemoStore()
+    notifyDemo()
+    return noContent()
+  }
+
+  return null
 }
 
 export async function demoFetch(input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> {
@@ -364,7 +544,7 @@ export async function demoFetch(input: RequestInfo | URL, init: RequestInit = {}
     return noContent()
   }
 
-  const vehicleResponse = handleVehicles(path, method, init)
+  const vehicleResponse = handleVehicles(path, method, init, url.searchParams)
   if (vehicleResponse) return vehicleResponse
 
   const superAdminResponse = handleSuperAdmin(path, method, init)

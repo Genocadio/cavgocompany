@@ -16,6 +16,8 @@ const DAY = 24 * HOUR
 
 export type DemoServiceType = "PASSENGER" | "CARGO" | "PASSENGER_CARGO"
 export type DemoCompanyStatus = "ACTIVE" | "INACTIVE" | "SUSPENDED"
+export type DemoVehicleStatus = "AVAILABLE" | "OCCUPIED" | "MAINTENANCE" | "OUT_OF_SERVICE"
+export type DemoVehicleType = "SEDAN" | "SUV" | "TRUCK" | "VAN" | "MOTORCYCLE" | "BUS" | "MINIBUS"
 export type DemoStaffRole = "ADMIN" | "DRIVER" | "FLEET_MANAGER" | "SUPERVISOR" | "WORKER"
 export type DemoRequestStatus = "PENDING" | "APPROVED" | "REJECTED"
 export type DemoTripStatus = "ACTIVE" | "SCHEDULED" | "COMPLETED" | "CANCELLED"
@@ -56,6 +58,14 @@ export interface DemoTrip {
   speed: number
 }
 
+export interface DemoVehicleSettings {
+  logout: boolean
+  devmode: boolean
+  deactivate: boolean
+  appmode: boolean
+  simulate: boolean
+}
+
 export interface DemoCar {
   id: string
   companyId: number
@@ -66,6 +76,11 @@ export interface DemoCar {
   isOnline: boolean
   driverId: number | null
   position: [number, number]
+  /** Optional fields added by the vehicle settings editor. */
+  make?: string
+  vehicleType?: DemoVehicleType
+  status?: DemoVehicleStatus
+  settings?: DemoVehicleSettings
 }
 
 export interface DemoStaff {
@@ -605,6 +620,83 @@ export function demoDriverFor(car: DemoCar): DemoStaff | null {
   return getDemoStore().staff.find((member) => member.id === car.driverId) ?? null
 }
 
+function splitVehicleName(car: DemoCar): { make: string; model: string } {
+  const parts = car.model.trim().split(/\s+/)
+  const derivedMake = parts[0] ?? ""
+  const derivedModel = parts.slice(1).join(" ") || car.model
+  return {
+    make: car.make ?? derivedMake,
+    model: car.make ? car.model : derivedModel,
+  }
+}
+
+export function demoVehicleMake(car: DemoCar): string {
+  return splitVehicleName(car).make
+}
+
+export function demoVehicleModel(car: DemoCar): string {
+  return splitVehicleName(car).model
+}
+
+export function demoVehicleDisplayModel(car: DemoCar): string {
+  return [demoVehicleMake(car), demoVehicleModel(car)].filter(Boolean).join(" ")
+}
+
+export function demoVehicleType(car: DemoCar): DemoVehicleType {
+  if (car.vehicleType) return car.vehicleType
+  if (car.serviceType === "CARGO") return "TRUCK"
+  const model = car.model.toLowerCase()
+  if (model.includes("hiace")) return "VAN"
+  if (model.includes("land cruiser")) return "SUV"
+  if (model.includes("coaster")) return "MINIBUS"
+  if (model.includes("bus") || model.includes("zk") || car.capacity > 45) return "BUS"
+  return "MINIBUS"
+}
+
+export function demoVehicleStatus(car: DemoCar): DemoVehicleStatus {
+  if (car.status) return car.status
+  return demoActiveTripForCar(car.id) ? "OCCUPIED" : "AVAILABLE"
+}
+
+export function demoVehicleSettings(car: DemoCar): DemoVehicleSettings {
+  return car.settings ?? {
+    logout: false,
+    devmode: false,
+    deactivate: false,
+    appmode: false,
+    simulate: false,
+  }
+}
+
+export function demoVehicleDetail(car: DemoCar) {
+  const driver = demoDriverFor(car)
+  return {
+    id: car.id,
+    companyId: car.companyId,
+    companyName: demoCompanyById(car.companyId)?.companyName,
+    make: demoVehicleMake(car),
+    model: demoVehicleModel(car),
+    capacity: car.capacity,
+    licensePlate: car.plate,
+    vehicleType: demoVehicleType(car),
+    serviceType: car.serviceType,
+    status: demoVehicleStatus(car),
+    isOnline: car.isOnline,
+    lastOnlineAt: car.isOnline ? new Date().toISOString() : null,
+    driver: driver
+      ? {
+          id: driver.id,
+          firstName: driver.firstName,
+          lastName: driver.lastName,
+          email: driver.email,
+          phone: driver.phone,
+          role: driver.role,
+          status: driver.status,
+        }
+      : null,
+  }
+}
+
 export function demoUserById(userId: number): DemoUser | null {
   return getDemoStore().users.find((user) => user.userId === userId) ?? null
 }
@@ -755,7 +847,7 @@ export function demoGraphqlCars(companyId: number, limit = 50, offset = 0) {
         id: car.id,
         isOnline: car.isOnline,
         activeTrip: trip ? demoGraphqlTrip(trip) : null,
-        model: car.model,
+        model: demoVehicleDisplayModel(car),
         plate: car.plate,
         status: car.isOnline ? "ONLINE" : "OFFLINE",
       }

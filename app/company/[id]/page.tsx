@@ -40,6 +40,7 @@ import { useCompanyCars } from "@/hooks/use-company-cars"
 import { ALL_PACKAGE_STATUSES, useCompanyPackages } from "@/hooks/use-company-packages"
 import { useSuperAdminCompany } from "@/hooks/use-super-admin-company"
 import { authenticatedFetch, getGatewayBaseUrl } from "@/lib/auth-client"
+import { setSelectedCompanyId } from "@/lib/super-admin-company"
 
 type Role = "ADMIN" | "DRIVER" | "FLEET_MANAGER" | "SUPERVISOR" | "WORKER"
 
@@ -194,6 +195,10 @@ export default function CompanyOverviewPage() {
   const { toast } = useToast()
   const { isAuthenticated, isLoading: authLoading, isSuperAdmin } = useAuth()
   const companyId = Number(params.id)
+
+  useEffect(() => {
+    if (isSuperAdmin && Number.isFinite(companyId) && companyId > 0) setSelectedCompanyId(companyId)
+  }, [isSuperAdmin, companyId])
 
   const { company, loading: companyLoading, error: companyError, refetch: refetchCompany } = useSuperAdminCompany(
     companyId,

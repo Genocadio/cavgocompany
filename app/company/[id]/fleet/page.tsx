@@ -1,12 +1,14 @@
 "use client"
 
 import { useParams, useRouter } from "next/navigation"
+import { useEffect } from "react"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import CompanyDashboard from "@/components/company-dashboard"
 import { useAuth } from "@/context/auth-context"
 import { useSuperAdminCompany } from "@/hooks/use-super-admin-company"
+import { setSelectedCompanyId } from "@/lib/super-admin-company"
 
 /**
  * Super-admin drill-down into a single company's live fleet dashboard.
@@ -22,6 +24,10 @@ export default function CompanyFleetPage() {
     companyId,
     isSuperAdmin && isAuthenticated,
   )
+
+  useEffect(() => {
+    if (isSuperAdmin && Number.isFinite(companyId) && companyId > 0) setSelectedCompanyId(companyId)
+  }, [isSuperAdmin, companyId])
 
   if (authLoading || (isSuperAdmin && loading)) {
     return (
