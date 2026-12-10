@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react"
 import Image from "next/image"
 import { useRouter } from "next/navigation"
-import { LayoutDashboard, MapIcon, Clock3, Moon, Sun, Package, UserCog, ArrowLeft, Building2, RotateCcw, UserRound } from "lucide-react"
+import { LayoutDashboard, MapIcon, Clock3, Moon, Sun, Monitor, Check, Package, UserCog, ArrowLeft, Building2, RotateCcw, UserRound } from "lucide-react"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { useAuth } from "@/context/auth-context"
 import { useTheme } from "next-themes"
@@ -145,10 +145,28 @@ export default function AppHeader({ activeTab = "management", onToggleView, show
               <span className="text-xs text-muted-foreground font-normal">{user?.email || ""}</span>
             </DropdownMenuLabel>
             <DropdownMenuSeparator />
-            <DropdownMenuItem onClick={() => setTheme(theme === "dark" ? "light" : "dark")} className="flex items-center justify-between cursor-pointer">
-              <span className="text-sm">Dark / Light</span>
-              {mounted && (theme === "dark" ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4" />)}
-            </DropdownMenuItem>
+            <DropdownMenuLabel className="text-[11px] uppercase tracking-wide text-muted-foreground">
+              Appearance
+            </DropdownMenuLabel>
+            {(
+              [
+                { value: "system", label: "System", icon: Monitor },
+                { value: "light", label: "Light", icon: Sun },
+                { value: "dark", label: "Dark", icon: Moon },
+              ] as const
+            ).map(({ value, label, icon: Icon }) => (
+              <DropdownMenuItem
+                key={value}
+                onClick={() => setTheme(value)}
+                className="flex items-center justify-between cursor-pointer"
+              >
+                <span className="flex items-center gap-2 text-sm">
+                  <Icon className="w-4 h-4" />
+                  {label}
+                </span>
+                {mounted && theme === value && <Check className="w-4 h-4 text-primary" />}
+              </DropdownMenuItem>
+            ))}
             {isDemoMode() && (
               <>
                 <DropdownMenuSeparator />
