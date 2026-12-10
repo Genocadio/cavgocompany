@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react"
 import Image from "next/image"
 import { useRouter } from "next/navigation"
-import { LayoutDashboard, MapIcon, Clock3, Moon, Sun, Package, UserCog } from "lucide-react"
+import { LayoutDashboard, MapIcon, Clock3, Moon, Sun, Package, UserCog, ArrowLeft, Building2 } from "lucide-react"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { useAuth } from "@/context/auth-context"
 import { useTheme } from "next-themes"
@@ -21,9 +21,13 @@ interface AppHeaderProps {
   activeTab?: "management" | "map"
   onToggleView?: () => void
   showViewSwitcher?: boolean
+  /** Optional title shown next to logo (e.g. company name). */
+  title?: string
+  /** Optional back link (renders a back button before logo). */
+  backHref?: string
 }
 
-export default function AppHeader({ activeTab = "management", onToggleView, showViewSwitcher = true }: AppHeaderProps) {
+export default function AppHeader({ activeTab = "management", onToggleView, showViewSwitcher = true, title, backHref }: AppHeaderProps) {
   const { user, logout, isSuperAdmin } = useAuth()
   const router = useRouter()
   const [currentTime, setCurrentTime] = useState("")
@@ -62,10 +66,20 @@ export default function AppHeader({ activeTab = "management", onToggleView, show
 
   return (
     <header className="h-16 border-b border-border flex items-center px-6 bg-card/50 backdrop-blur-sm sticky top-0 z-10 gap-4">
-      <div className="flex items-center gap-2">
-        <div className="w-8 h-8 flex items-center justify-center overflow-hidden">
+      <div className="flex items-center gap-2 min-w-0">
+        {backHref && (
+          <button
+            onClick={() => router.push(backHref)}
+            className="p-2 -ml-2 rounded-md hover:bg-muted transition-colors"
+            aria-label="Back"
+          >
+            <ArrowLeft className="w-4 h-4" />
+          </button>
+        )}
+        <button onClick={() => router.push("/")} className="w-8 h-8 flex items-center justify-center overflow-hidden" aria-label="Home">
           <Image src="/logo.webp" alt="Cavgo" width={32} height={32} priority />
-        </div>
+        </button>
+        {title && <span className="text-sm font-medium truncate max-w-[200px] sm:max-w-xs">{title}</span>}
       </div>
 
       <div className="flex-1 flex items-center justify-center">
@@ -118,9 +132,15 @@ export default function AppHeader({ activeTab = "management", onToggleView, show
             {(user?.companyUserRole?.toUpperCase() === "ADMIN" && user.companyId != null) || isSuperAdmin ? (
               <DropdownMenuItem onClick={() => router.push("/admin")} className="cursor-pointer">
                 <UserCog className="w-4 h-4 mr-2" />
-                {isSuperAdmin ? "Admin console" : "Company user management"}
+                {isSuperAdmin ? "Company users" : "Company user management"}
               </DropdownMenuItem>
             ) : null}
+            {isSuperAdmin && (
+              <DropdownMenuItem onClick={() => router.push("/")} className="cursor-pointer">
+                <Building2 className="w-4 h-4 mr-2" />
+                Company dashboard
+              </DropdownMenuItem>
+            )}
             {(user?.companyId != null || isSuperAdmin) && (
               <DropdownMenuItem onClick={() => router.push("/packages")} className="cursor-pointer">
                 <Package className="w-4 h-4 mr-2" />

@@ -4,14 +4,10 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
 import {
   ArrowLeft,
-  Building2,
   CarFront,
-  Check,
   Loader2,
-  Plus,
   RefreshCw,
   ShieldCheck,
-  UserCog,
   UserRound,
   Users,
 } from "lucide-react"
@@ -20,7 +16,6 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
@@ -68,17 +63,6 @@ interface Company {
   address?: string
   city?: string
   status?: CompanyStatus
-}
-
-interface NexxUserLookup {
-  userId: number
-  roles?: string[]
-  email?: string
-  phone?: string
-  firstName?: string
-  lastName?: string
-  enabled?: boolean
-  local?: CompanyStaff | null
 }
 
 const SELECTED_COMPANY_KEY = "cavgo:selectedCompanyId"
@@ -138,27 +122,11 @@ export default function CompanyAdminPage() {
   const [staff, setStaff] = useState<CompanyStaff[]>([])
   const [accessRequests, setAccessRequests] = useState<CompanyRequest[]>([])
   const [adminRequests, setAdminRequests] = useState<AdminRequest[]>([])
-  const [globalAdminRequests, setGlobalAdminRequests] = useState<AdminRequest[]>([])
-  const [activeTab, setActiveTab] = useState("companies")
   const [roleDrafts, setRoleDrafts] = useState<Record<number, Role>>({})
   const [loading, setLoading] = useState(true)
   const [busyAction, setBusyAction] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const busyRef = useRef(false)
-
-  // New company form
-  const [newCompany, setNewCompany] = useState({
-    companyName: "",
-    email: "",
-    phone: "",
-    address: "",
-    city: "",
-    status: "ACTIVE" as CompanyStatus,
-  })
-
-  // Super-admin lookup/grant
-  const [superAdminUserId, setSuperAdminUserId] = useState("")
-  const [lookedUpUser, setLookedUpUser] = useState<NexxUserLookup | null>(null)
 
   const isCompanyAdmin = user?.companyUserRole?.toUpperCase() === "ADMIN"
   const ownCompanyId = user?.companyId ?? null
@@ -174,6 +142,15 @@ export default function CompanyAdminPage() {
     }
   }, [isSuperAdmin])
 
+  // Deep link from a company card: /admin?companyId=123
+  useEffect(() => {
+    if (!isSuperAdmin) return
+    const requested = Number(new URLSearchParams(window.location.search).get("companyId"))
+    if (Number.isFinite(requested) && requested > 0) {
+      setSelectedCompanyId(requested)
+    }
+  }, [isSuperAdmin])
+
   useEffect(() => {
     if (isSuperAdmin && selectedCompanyId != null) {
       window.localStorage.setItem(SELECTED_COMPANY_KEY, String(selectedCompanyId))
@@ -184,12 +161,8 @@ export default function CompanyAdminPage() {
     if (!isSuperAdmin) return
     if (showSpinner) setLoading(true)
     try {
-      const [nextCompanies, nextGlobalRequests] = await Promise.all([
-        adminApi<Company[]>(`/main/super-admin/companies`),
-        adminApi<AdminRequest[]>(`/main/super-admin/admin-access-requests`),
-      ])
+      const nextCompanies = await adminApi<Company[]>(`/main/super-admin/companies`)
       setCompanies(nextCompanies)
-      setGlobalAdminRequests(nextGlobalRequests)
       setSelectedCompanyId((current) => {
         if (current && nextCompanies.some((c) => c.id === current)) return current
         const stored = typeof window !== "undefined" ? window.localStorage.getItem(SELECTED_COMPANY_KEY) : null
@@ -242,12 +215,10 @@ export default function CompanyAdminPage() {
     if (authLoading) return
     if (isSuperAdmin) {
       void loadGlobalData().catch(() => undefined)
-      setActiveTab("companies")
       return
     }
     if (ownCompanyId && isCompanyAdmin) {
       void loadCompanyData().catch(() => undefined)
-      setActiveTab("users")
       return
     }
     setLoading(false)
@@ -320,12 +291,12 @@ export default function CompanyAdminPage() {
               <ArrowLeft />
             </Button>
             <div>
-              <h1 className="text-2xl font-semibold">
-                {isSuperAdmin ? "Super admin console" : "Company user management"}
-              </h1>
+              <h1 className="text-2xl font-semibold">Company user management</h1>
               <p className="text-sm text-muted-foreground">
                 {isSuperAdmin
-                  ? "Manage companies globally, approve access, and administer any company."
+                  ? selectedCompany
+                    ? `${selectedCompany.companyName} · ${selectedCompany.companyCode}`
+                    : "Select a company to manage its users and access requests."
                   : user.companyName || "Your company"}
               </p>
             </div>
@@ -343,293 +314,59 @@ export default function CompanyAdminPage() {
         )}
 
         {isSuperAdmin && (
-          <Tabs value={activeTab} onValueChange={setActiveTab}>
-            <TabsList className="w-full flex-wrap h-auto sm:w-auto">
-              <TabsTrigger value="companies"><Building2 /> Companies ({companies.length})</TabsTrigger>
-              <TabsTrigger value="admin-requests"><ShieldCheck /> Admin requests ({globalAdminRequests.length})</TabsTrigger>
-              <TabsTrigger value="company"><Users /> Company management</TabsTrigger>
-              <TabsTrigger value="super-admins"><UserCog /> Super admins</TabsTrigger>
-            </TabsList>
+          <div className="space-y-4">
+            <Card>
+              <CardHeader>
+                <CardTitle>Company user management</CardTitle>
+                <CardDescription>
+                  Select a company to manage its users and access requests. Super admins can manage any company.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="flex flex-col gap-3 sm:flex-row sm:items-end">
+                <div className="flex-1 space-y-1">
+                  <Label htmlFor="companySelect">Company</Label>
+                  <select
+                    id="companySelect"
+                    className="h-9 w-full rounded-md border bg-background px-3 text-sm"
+                    value={effectiveCompanyId ?? ""}
+                    onChange={(e) => setSelectedCompanyId(e.target.value ? Number(e.target.value) : null)}
+                  >
+                    <option value="">Select a company</option>
+                    {companies.map((company) => (
+                      <option key={company.id} value={company.id}>
+                        {company.companyName} ({company.companyCode})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                {selectedCompany && (
+                  <div className="text-sm text-muted-foreground">
+                    Managing <span className="font-medium text-foreground">{selectedCompany.companyName}</span> · {selectedCompany.companyCode}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
 
-            <TabsContent value="companies" className="mt-4 space-y-4">
+            {!effectiveCompanyId ? (
               <Card>
-                <CardHeader>
-                  <CardTitle>Create company</CardTitle>
-                  <CardDescription>Create a company directly. Super admins do not need to belong to a company.</CardDescription>
-                </CardHeader>
-                <CardContent className="grid gap-3 sm:grid-cols-2">
-                  <div className="space-y-1 sm:col-span-2">
-                    <Label htmlFor="companyName">Company name</Label>
-                    <Input id="companyName" value={newCompany.companyName} onChange={(e) => setNewCompany((c) => ({ ...c, companyName: e.target.value }))} />
-                  </div>
-                  <div className="space-y-1">
-                    <Label htmlFor="companyEmail">Email</Label>
-                    <Input id="companyEmail" value={newCompany.email} onChange={(e) => setNewCompany((c) => ({ ...c, email: e.target.value }))} />
-                  </div>
-                  <div className="space-y-1">
-                    <Label htmlFor="companyPhone">Phone</Label>
-                    <Input id="companyPhone" value={newCompany.phone} onChange={(e) => setNewCompany((c) => ({ ...c, phone: e.target.value }))} />
-                  </div>
-                  <div className="space-y-1">
-                    <Label htmlFor="companyAddress">Address</Label>
-                    <Input id="companyAddress" value={newCompany.address} onChange={(e) => setNewCompany((c) => ({ ...c, address: e.target.value }))} />
-                  </div>
-                  <div className="space-y-1">
-                    <Label htmlFor="companyCity">City</Label>
-                    <Input id="companyCity" value={newCompany.city} onChange={(e) => setNewCompany((c) => ({ ...c, city: e.target.value }))} />
-                  </div>
-                  <div className="space-y-1">
-                    <Label htmlFor="companyStatus">Status</Label>
-                    <select id="companyStatus" className="h-9 w-full rounded-md border bg-background px-3 text-sm" value={newCompany.status} onChange={(e) => setNewCompany((c) => ({ ...c, status: e.target.value as CompanyStatus }))}>
-                      <option value="ACTIVE">ACTIVE</option>
-                      <option value="INACTIVE">INACTIVE</option>
-                      <option value="SUSPENDED">SUSPENDED</option>
-                    </select>
-                  </div>
-                  <div className="sm:col-span-2">
-                    <Button
-                      disabled={busyAction !== null || !newCompany.companyName.trim()}
-                      onClick={() => void performAction(
-                        "create-company",
-                        async () => {
-                          await adminApi<Company>("/main/super-admin/companies", {
-                            method: "POST",
-                            body: JSON.stringify(newCompany),
-                          })
-                          setNewCompany({ companyName: "", email: "", phone: "", address: "", city: "", status: "ACTIVE" })
-                        },
-                        "Company created",
-                      )}
-                    >
-                      {busyAction === "create-company" ? <Loader2 className="animate-spin" /> : <Plus />}
-                      Create company
-                    </Button>
-                  </div>
+                <CardContent className="py-8 text-center text-sm text-muted-foreground">
+                  Select a company to manage its users and requests.
                 </CardContent>
               </Card>
-
-              {companies.length === 0 ? (
-                <Card><CardContent className="py-8 text-center text-sm text-muted-foreground">No companies found.</CardContent></Card>
-              ) : companies.map((company) => (
-                <Card key={company.id} className={company.id === effectiveCompanyId ? "border-primary/40" : undefined}>
-                  <CardContent className="flex flex-col gap-4 py-5 md:flex-row md:items-center md:justify-between">
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <p className="font-medium">{company.companyName}</p>
-                        <Badge variant={statusVariant(company.status)}>{company.status || "UNKNOWN"}</Badge>
-                        {company.id === effectiveCompanyId && <Badge variant="outline">Selected</Badge>}
-                      </div>
-                      <p className="truncate text-sm text-muted-foreground">
-                        {[`Code ${company.companyCode}`, company.email, company.phone, company.city].filter(Boolean).join(" · ")}
-                      </p>
-                    </div>
-                    <div className="flex flex-wrap gap-2">
-                      <Button variant="outline" onClick={() => { setSelectedCompanyId(company.id); setActiveTab("company") }}>
-                        <Users /> Manage
-                      </Button>
-                      {company.status !== "ACTIVE" && (
-                        <Button
-                          variant="outline"
-                          disabled={busyAction !== null}
-                          onClick={() => void performAction(
-                            `company-status:${company.id}:ACTIVE`,
-                            () => adminApi<void>(`/main/super-admin/companies/${company.id}/status`, { method: "PUT", body: JSON.stringify({ status: "ACTIVE" }) }),
-                            "Company activated",
-                          )}
-                        >
-                          Activate
-                        </Button>
-                      )}
-                      {company.status !== "SUSPENDED" && (
-                        <Button
-                          variant="outline"
-                          disabled={busyAction !== null}
-                          onClick={() => void performAction(
-                            `company-status:${company.id}:SUSPENDED`,
-                            () => adminApi<void>(`/main/super-admin/companies/${company.id}/status`, { method: "PUT", body: JSON.stringify({ status: "SUSPENDED" }) }),
-                            "Company suspended",
-                          )}
-                        >
-                          Suspend
-                        </Button>
-                      )}
-                    </div>
-                  </CardContent>
-                </Card>
-              ))}
-            </TabsContent>
-
-            <TabsContent value="admin-requests" className="mt-4 space-y-3">
-              <Card>
-                <CardHeader>
-                  <CardTitle>Company admin requests</CardTitle>
-                  <CardDescription>Approve or reject pending administrator access requests across all companies.</CardDescription>
-                </CardHeader>
-              </Card>
-              {globalAdminRequests.length === 0 ? (
-                <Card><CardContent className="py-8 text-center text-sm text-muted-foreground">No pending company administrator requests.</CardContent></Card>
-              ) : globalAdminRequests.map((request) => (
-                <RequestCard
-                  key={request.id}
-                  title={displayName(request, request.nexxauthUserId)}
-                  detail={[request.email, request.phone, request.companyName ? `Company ${request.companyName}` : null, request.companyCode ? `Code ${request.companyCode}` : null].filter(Boolean).join(" · ")}
-                  role="ADMIN"
-                  busy={busyAction !== null}
-                  admin
-                  onApprove={() => {
-                    if (window.confirm(`Grant company administrator access to ${displayName(request, request.nexxauthUserId)}?`)) {
-                      void performAction(
-                        `global-admin-approve:${request.id}`,
-                        () => adminApi<void>(`/main/super-admin/admin-access-requests/${request.id}/approve`, { method: "POST" }),
-                        "Company administrator request approved",
-                      )
-                    }
-                  }}
-                  onReject={() => void performAction(
-                    `global-admin-reject:${request.id}`,
-                    () => adminApi<void>(`/main/super-admin/admin-access-requests/${request.id}/reject`, { method: "POST", body: JSON.stringify({}) }),
-                    "Company administrator request rejected",
-                  )}
-                />
-              ))}
-            </TabsContent>
-
-            <TabsContent value="company" className="mt-4 space-y-4">
-              <Card>
-                <CardHeader>
-                  <CardTitle>Company management</CardTitle>
-                  <CardDescription>Select a company to manage its users and access requests. Super admins can manage any company.</CardDescription>
-                </CardHeader>
-                <CardContent className="flex flex-col gap-3 sm:flex-row sm:items-end">
-                  <div className="flex-1 space-y-1">
-                    <Label htmlFor="companySelect">Company</Label>
-                    <select
-                      id="companySelect"
-                      className="h-9 w-full rounded-md border bg-background px-3 text-sm"
-                      value={effectiveCompanyId ?? ""}
-                      onChange={(e) => setSelectedCompanyId(e.target.value ? Number(e.target.value) : null)}
-                    >
-                      <option value="">Select a company</option>
-                      {companies.map((company) => (
-                        <option key={company.id} value={company.id}>
-                          {company.companyName} ({company.companyCode})
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  {selectedCompany && (
-                    <div className="text-sm text-muted-foreground">
-                      Managing <span className="font-medium text-foreground">{selectedCompany.companyName}</span> · {selectedCompany.companyCode}
-                    </div>
-                  )}
-                </CardContent>
-              </Card>
-
-              {!effectiveCompanyId ? (
-                <Card><CardContent className="py-8 text-center text-sm text-muted-foreground">Select a company to manage its users and requests.</CardContent></Card>
-              ) : (
-                <CompanyManagementTabs
-                  staff={staff}
-                  accessRequests={accessRequests}
-                  adminRequests={adminRequests}
-                  roleDrafts={roleDrafts}
-                  setRoleDrafts={setRoleDrafts}
-                  busyAction={busyAction}
-                  currentUserId={user.userId}
-                  companyBase={companyBase}
-                  performAction={performAction}
-                />
-              )}
-            </TabsContent>
-
-            <TabsContent value="super-admins" className="mt-4 space-y-4">
-              <Card>
-                <CardHeader>
-                  <CardTitle>Add or manage a super admin</CardTitle>
-                  <CardDescription>
-                    Super admins are global Nexxauth users. Enter an existing Nexxauth user ID to grant or revoke the SUPER_ADMIN role. This does not require company registration.
-                  </CardDescription>
-                </CardHeader>
-                <CardContent className="space-y-3">
-                  <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
-                    <div className="flex-1 space-y-1">
-                      <Label htmlFor="superAdminUserId">Nexxauth user ID</Label>
-                      <Input
-                        id="superAdminUserId"
-                        value={superAdminUserId}
-                        onChange={(e) => setSuperAdminUserId(e.target.value)}
-                        placeholder="e.g. 123"
-                      />
-                    </div>
-                    <Button
-                      variant="outline"
-                      disabled={busyAction !== null || !superAdminUserId.trim()}
-                      onClick={() => void performAction(
-                        "lookup-user",
-                        async () => {
-                          const lookedUp = await adminApi<NexxUserLookup>(`/main/super-admin/users/${superAdminUserId.trim()}`)
-                          setLookedUpUser(lookedUp)
-                        },
-                        "User loaded",
-                      )}
-                    >
-                      {busyAction === "lookup-user" ? <Loader2 className="animate-spin" /> : null}
-                      Look up user
-                    </Button>
-                  </div>
-
-                  {lookedUpUser && (
-                    <div className="rounded-md border p-3 space-y-3">
-                      <div>
-                        <p className="font-medium">{displayName(lookedUpUser, lookedUpUser.userId)}</p>
-                        <p className="text-sm text-muted-foreground">
-                          {[lookedUpUser.email, lookedUpUser.phone, `ID ${lookedUpUser.userId}`].filter(Boolean).join(" · ")}
-                        </p>
-                        <div className="mt-2 flex flex-wrap gap-2">
-                          {(lookedUpUser.roles ?? []).length === 0 ? (
-                            <Badge variant="secondary">No roles</Badge>
-                          ) : (lookedUpUser.roles ?? []).map((role) => (
-                            <Badge key={role} variant={role.toUpperCase() === "SUPER_ADMIN" ? "default" : "secondary"}>{role}</Badge>
-                          ))}
-                        </div>
-                      </div>
-                      <div className="flex flex-wrap gap-2">
-                        <Button
-                          disabled={busyAction !== null}
-                          onClick={() => void performAction(
-                            `grant-super-admin:${lookedUpUser.userId}`,
-                            async () => {
-                              await adminApi<void>(`/main/super-admin/users/${lookedUpUser.userId}/super-admin`, { method: "POST" })
-                              const refreshed = await adminApi<NexxUserLookup>(`/main/super-admin/users/${lookedUpUser.userId}`)
-                              setLookedUpUser(refreshed)
-                            },
-                            "Super admin access granted",
-                          )}
-                        >
-                          <ShieldCheck /> Grant super admin
-                        </Button>
-                        <Button
-                          variant="outline"
-                          disabled={busyAction !== null}
-                          onClick={() => void performAction(
-                            `revoke-super-admin:${lookedUpUser.userId}`,
-                            async () => {
-                              await adminApi<void>(`/main/super-admin/users/${lookedUpUser.userId}/super-admin`, { method: "DELETE" })
-                              const refreshed = await adminApi<NexxUserLookup>(`/main/super-admin/users/${lookedUpUser.userId}`)
-                              setLookedUpUser(refreshed)
-                            },
-                            "Super admin access revoked",
-                          )}
-                        >
-                          Revoke super admin
-                        </Button>
-                      </div>
-                    </div>
-                  )}
-                </CardContent>
-              </Card>
-            </TabsContent>
-          </Tabs>
+            ) : (
+              <CompanyManagementTabs
+                staff={staff}
+                accessRequests={accessRequests}
+                adminRequests={adminRequests}
+                roleDrafts={roleDrafts}
+                setRoleDrafts={setRoleDrafts}
+                busyAction={busyAction}
+                currentUserId={user.userId}
+                companyBase={companyBase}
+                performAction={performAction}
+              />
+            )}
+          </div>
         )}
 
         {!isSuperAdmin && (

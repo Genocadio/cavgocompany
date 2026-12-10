@@ -27,6 +27,8 @@ export default function CarManagementPage() {
   const activeCompanyId = user?.isSuperAdmin
     ? (typeof window !== "undefined" ? (window.localStorage.getItem("cavgo:selectedCompanyId") || undefined) : undefined)
     : (user?.companyId ?? undefined)
+  // Super admins drill into a company dashboard; company users always land on /.
+  const backHref = user?.isSuperAdmin && activeCompanyId ? `/company/${activeCompanyId}` : "/"
   const [expandedTripId, setExpandedTripId] = useState<string | null>(null)
   const [bookingTripId, setBookingTripId] = useState<string | null>(null)
   const [liveTripOverrides, setLiveTripOverrides] = useState<Record<string, TripSubscriptionData>>({})
@@ -267,7 +269,7 @@ export default function CarManagementPage() {
     return (
       <div className="flex flex-col items-center justify-center min-h-screen gap-4">
         <p className="text-lg text-muted-foreground">Car not found</p>
-        <Button onClick={() => router.push('/')}>Back to Fleet</Button>
+        <Button onClick={() => router.push(backHref)}>Back to Fleet</Button>
       </div>
     )
   }
@@ -283,7 +285,7 @@ export default function CarManagementPage() {
             <Button
               variant="ghost"
               size="icon"
-              onClick={() => router.push('/')}
+              onClick={() => router.push(backHref)}
             >
               <ArrowLeft className="w-5 h-5" />
             </Button>

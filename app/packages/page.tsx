@@ -149,6 +149,8 @@ export default function CompanyPackagesPage() {
   const companyId = user?.isSuperAdmin
     ? (typeof window !== "undefined" ? (window.localStorage.getItem("cavgo:selectedCompanyId") || undefined) : undefined)
     : (user?.companyId ?? undefined)
+  // Super admins came from a company dashboard; company users land on /.
+  const backHref = user?.isSuperAdmin && companyId ? `/company/${companyId}` : "/"
   const initialEnd = new Date()
   const initialStart = new Date()
   initialStart.setDate(initialEnd.getDate() - 6)
@@ -222,7 +224,7 @@ export default function CompanyPackagesPage() {
       <AppHeader showViewSwitcher={false} />
       <div className="mx-auto max-w-6xl space-y-6 p-4 sm:p-6">
         <div className="flex flex-wrap items-center gap-3">
-          <Button variant="outline" size="icon" aria-label="Back to fleet" onClick={() => router.push("/")}>
+          <Button variant="outline" size="icon" aria-label="Back" onClick={() => router.push(backHref)}>
             <ArrowLeft />
           </Button>
           <div className="min-w-0 flex-1">
