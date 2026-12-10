@@ -24,6 +24,9 @@ export default function CarManagementPage() {
   const params = useParams()
   const carId = params?.id as string
   const { user, isLoading: authLoading } = useAuth()
+  const activeCompanyId = user?.isSuperAdmin
+    ? (typeof window !== "undefined" ? (window.localStorage.getItem("cavgo:selectedCompanyId") || undefined) : undefined)
+    : (user?.companyId ?? undefined)
   const [expandedTripId, setExpandedTripId] = useState<string | null>(null)
   const [bookingTripId, setBookingTripId] = useState<string | null>(null)
   const [liveTripOverrides, setLiveTripOverrides] = useState<Record<string, TripSubscriptionData>>({})
@@ -50,23 +53,33 @@ export default function CarManagementPage() {
 
   // Fetch all cars to find the specific one
   const { cars, isLoading: carsLoading } = useCompanyCars({
-    companyId: user?.companyId ?? undefined,
+    companyId: activeCompanyId,
     limit: 50,
     offset: 0,
   })
 
+  const selectedCar = useMemo(() => cars.find((c) => c.id === carId), [cars, carId])
+
+  // A vehicle's service type decides which flows apply to it:
+  // PASSENGER = ticketing only, CARGO = packages only, PASSENGER_CARGO = both.
+  const serviceType = selectedCar?.serviceType ?? "PASSENGER_CARGO"
+  const showBookingMetrics = serviceType !== "CARGO"
+  const showPackageMetrics = serviceType !== "PASSENGER"
+
   // Fetch trips for this car
   const { trips, isLoading: tripsLoading, error: tripsError } = useTripsByCar({
     carId,
-    enabled: !!carId && !!user?.companyId,
+    enabled: !!carId && !!activeCompanyId,
   })
 
-  // Fetch recent company packages (all statuses) to derive per-car and per-trip reports
+  // Fetch recent company packages (all statuses) to derive per-car and per-trip reports.
+  // Passenger-only vehicles never carry packages, so skip the request entirely.
   const { data: packageActivity, loading: packagesLoading, error: packagesError } = useCompanyPackages({
-    companyId: user?.companyId ?? undefined,
+    companyId: activeCompanyId,
     startDate: packageStartDate,
     endDate: packageEndDate,
     statuses: [...ALL_PACKAGE_STATUSES],
+    enabled: !carsLoading && !!selectedCar && showPackageMetrics && !!activeCompanyId,
   })
 
   // Merge static trips with live subscription data (keeps latest even after closing card)
@@ -106,10 +119,8 @@ export default function CarManagementPage() {
 
   const { snapshot, isLoading: snapshotLoading, error: snapshotError } = useTripSnapshot({
     tripId: bookingTripActive ? bookingTripId : null,
-    enabled: !!user?.companyId && !!bookingTripId && bookingTripActive,
+    enabled: !!activeCompanyId && !!bookingTripId && bookingTripActive,
   })
-
-  const selectedCar = cars.find(c => c.id === carId)
 
   const tripIdsForCar = useMemo(() => new Set(mergedTrips.map((t) => String(t.id))), [mergedTrips])
 
@@ -132,10 +143,7 @@ export default function CarManagementPage() {
 
   const carPackages = useMemo(() => {
     if (!carId) return []
-    const byGroup = (packageActivity.groups || []).some((g) => g.carId && String(g.carId) === String(carId))
-    const pkgs = (packageActivity.packages || []).filter((pkg) => packageForCar(pkg))
-    // If groups say this car has packages but enrichment missed, include by group membership hint isn't enough without ids; rely on pkg match.
-    return pkgs
+    return (packageActivity.packages || []).filter((pkg) => packageForCar(pkg))
   }, [packageActivity, carId, tripIdsForCar])
 
   const packagesByTripId = useMemo(() => {
@@ -288,8 +296,8 @@ export default function CarManagementPage() {
             <Badge variant="outline" className="capitalize">
               {serviceType === "PASSENGER" ? "Passenger" : serviceType === "CARGO" ? "Cargo" : "Passenger + Cargo"}
             </Badge>
-            <Badge variant={selectedCar.status === "active" ? "default" : "secondary"} className="capitalize">
-              {selectedCar.status}
+            <Badge variant={selectedCar.currentTrip ? "default" : "secondary"} className="capitalize">
+              {selectedCar.currentTrip ? "On trip" : "Idle"}
             </Badge>
           </div>
         </div>
@@ -460,7 +468,7 @@ export default function CarManagementPage() {
 
                                 {/* Destinations/Stops */}
                                 {trip.destinations.map((dest, idx) => {
-                                  const isPassed = dest.isPassed === true || dest.isPassed === 'true'
+                                  const isPassed = Boolean(dest.isPassed)
                                   const isLastStop = idx === trip.destinations.length - 1
 
                                   return (

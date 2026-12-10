@@ -146,7 +146,9 @@ function PackageRow({ item, plateByTrip }: { item: CompanyPackage; plateByTrip: 
 export default function CompanyPackagesPage() {
   const { user, isAuthenticated, isLoading: authLoading, logout } = useAuth()
   const router = useRouter()
-  const companyId = user?.companyId
+  const companyId = user?.isSuperAdmin
+    ? (typeof window !== "undefined" ? (window.localStorage.getItem("cavgo:selectedCompanyId") || undefined) : undefined)
+    : (user?.companyId ?? undefined)
   const initialEnd = new Date()
   const initialStart = new Date()
   initialStart.setDate(initialEnd.getDate() - 6)
@@ -173,7 +175,7 @@ export default function CompanyPackagesPage() {
     )
   }
 
-  if (!user.companyId) {
+  if (!companyId) {
     return (
       <main className="flex min-h-screen items-center justify-center bg-background p-4">
         <div className="w-full max-w-lg space-y-4 rounded-xl border border-border bg-card p-6 text-center">

@@ -32,6 +32,10 @@ import {
 
 import "maplibre-gl/dist/maplibre-gl.css"
 
+/** Cargo-only vehicles do not sell passenger tickets. */
+const carSupportsTicketing = (car?: Car | null) =>
+  (car?.serviceType ?? "PASSENGER_CARGO") !== "CARGO"
+
 // MapPopupContent component with geocoding
 function MapPopupContent({
   car,
@@ -88,7 +92,7 @@ function MapPopupContent({
       <div className="flex items-start justify-between gap-2">
         <h3 className="font-bold text-lg leading-none mb-1">{car.plateNumber}</h3>
         <div className="ml-2 flex items-center gap-2">
-          {car.currentTrip && (
+          {car.currentTrip && carSupportsTicketing(car) && (
             <Button
               variant="outline"
               size="sm"
@@ -225,7 +229,11 @@ export default function MapView({
     error: snapshotError,
   } = useTripSnapshot({
     tripId: focusedTripActive ? focusedCar?.currentTrip?.id : null,
-    enabled: bookingDialogOpen && !!focusedCar?.currentTrip && !!focusedTripActive,
+    enabled:
+      bookingDialogOpen &&
+      !!focusedCar?.currentTrip &&
+      !!focusedTripActive &&
+      carSupportsTicketing(focusedCar),
   })
 
   // Get location name from trip data
@@ -826,7 +834,7 @@ return (
       
 
       {/* Booking Details Dialog */}
-      {focusedCar?.currentTrip && (
+      {focusedCar?.currentTrip && carSupportsTicketing(focusedCar) && (
         <Dialog open={bookingDialogOpen} onOpenChange={setBookingDialogOpen}>
           <DialogContent className="sm:max-w-[500px] bg-card border-border max-h-[80vh] overflow-y-auto no-scrollbar">
             <DialogHeader>

@@ -32,6 +32,11 @@ export default function TripDetailsDialog({
   const [activeTab, setActiveTab] = useState<'route' | 'bookings'>('route')
   const [liveTripData, setLiveTripData] = useState<TripSubscriptionData | null>(null)
 
+  // A vehicle's service type decides which flows apply: cargo-only vehicles
+  // have no passenger tickets, so the booking summary is hidden for them.
+  const serviceType = car?.serviceType ?? "PASSENGER_CARGO"
+  const showBookingMetrics = serviceType !== "CARGO"
+
   // Don't fetch full trip details on dialog open - use subscription data from car.currentTrip
   // Full details will be fetched only when viewing on map
   const { tripData, isLoading, error } = useTripDetails({
@@ -72,8 +77,8 @@ export default function TripDetailsDialog({
     },
   })
 
-  // Fetch trip snapshot for booking details (skip completed/cancelled)
-  const snapshotEnabled = open && !!tripAllowed && activeTab === 'bookings'
+  // Fetch trip snapshot for booking details (skip completed/cancelled and cargo-only vehicles)
+  const snapshotEnabled = open && !!tripAllowed && activeTab === 'bookings' && showBookingMetrics
   const { snapshot, isLoading: snapshotLoading, error: snapshotError } = useTripSnapshot({
     tripId: tripAllowed ? currentTripId : null,
     enabled: snapshotEnabled,
@@ -401,9 +406,9 @@ export default function TripDetailsDialog({
 
               {car.currentTrip && (
                 <Tabs defaultValue="route" className="w-full" onValueChange={(val) => setActiveTab(val as 'route' | 'bookings')}>
-                  <TabsList className="grid w-full grid-cols-2">
+                  <TabsList className={`grid w-full ${showBookingMetrics ? "grid-cols-2" : "grid-cols-1"}`}>
                     <TabsTrigger value="route">Route</TabsTrigger>
-                    <TabsTrigger value="bookings">Booking Summary</TabsTrigger>
+                    {showBookingMetrics && <TabsTrigger value="bookings">Booking Summary</TabsTrigger>}
                   </TabsList>
 
                   <TabsContent value="route" className="space-y-4">
@@ -725,9 +730,9 @@ export default function TripDetailsDialog({
 
                 return (
                   <Tabs defaultValue="details" className="w-full">
-                    <TabsList className="grid w-full grid-cols-2">
+                    <TabsList className={`grid w-full ${showBookingMetrics ? "grid-cols-2" : "grid-cols-1"}`}>
                       <TabsTrigger value="details">Trip Details</TabsTrigger>
-                      <TabsTrigger value="bookings">Booking Summary</TabsTrigger>
+                      {showBookingMetrics && <TabsTrigger value="bookings">Booking Summary</TabsTrigger>}
                     </TabsList>
 
                     {/* Trip Details Tab */}

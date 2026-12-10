@@ -24,7 +24,7 @@ interface AppHeaderProps {
 }
 
 export default function AppHeader({ activeTab = "management", onToggleView, showViewSwitcher = true }: AppHeaderProps) {
-  const { user, logout } = useAuth()
+  const { user, logout, isSuperAdmin } = useAuth()
   const router = useRouter()
   const [currentTime, setCurrentTime] = useState("")
   const { theme, setTheme } = useTheme()
@@ -115,13 +115,13 @@ export default function AppHeader({ activeTab = "management", onToggleView, show
               <span className="text-sm">Dark / Light</span>
               {mounted && (theme === "dark" ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4" />)}
             </DropdownMenuItem>
-            {user?.companyUserRole?.toUpperCase() === "ADMIN" && user.companyId != null && (
+            {(user?.companyUserRole?.toUpperCase() === "ADMIN" && user.companyId != null) || isSuperAdmin ? (
               <DropdownMenuItem onClick={() => router.push("/admin")} className="cursor-pointer">
                 <UserCog className="w-4 h-4 mr-2" />
-                Company user management
+                {isSuperAdmin ? "Admin console" : "Company user management"}
               </DropdownMenuItem>
-            )}
-            {user?.companyId != null && (
+            ) : null}
+            {(user?.companyId != null || isSuperAdmin) && (
               <DropdownMenuItem onClick={() => router.push("/packages")} className="cursor-pointer">
                 <Package className="w-4 h-4 mr-2" />
                 Packages

@@ -170,6 +170,8 @@ interface UseCompanyPackagesOptions {
   tripId?: string | number | null
   carId?: string | number | null
   driverId?: string | number | null
+  /** Skip the request entirely (e.g. a passenger-only fleet has no cargo). */
+  enabled?: boolean
 }
 
 interface UseCompanyPackagesResult {
@@ -261,6 +263,7 @@ export function useCompanyPackages({
   tripId,
   carId,
   driverId,
+  enabled = true,
 }: UseCompanyPackagesOptions): UseCompanyPackagesResult {
   const [data, setData] = useState<CompanyPackageActivity>(() => emptyActivity())
   const [loading, setLoading] = useState(false)
@@ -279,9 +282,10 @@ export function useCompanyPackages({
   const resolvedDriverId = asId(driverId as string | number | null | undefined)
 
   const fetchActivity = useCallback(async () => {
-    if (companyId === null || companyId === undefined || companyId === "") {
+    if (!enabled || companyId === null || companyId === undefined || companyId === "") {
       setData(emptyActivity())
       setError(null)
+      setLoading(false)
       return
     }
 
@@ -336,7 +340,7 @@ export function useCompanyPackages({
     } finally {
       setLoading(false)
     }
-  }, [companyId, resolvedStartDate, resolvedEndDate, statusKey, resolvedTripId, resolvedCarId, resolvedDriverId])
+  }, [enabled, companyId, resolvedStartDate, resolvedEndDate, statusKey, resolvedTripId, resolvedCarId, resolvedDriverId])
 
   useEffect(() => {
     void fetchActivity()

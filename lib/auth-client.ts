@@ -195,6 +195,22 @@ export function hasAdminRole(roles: string[] | undefined): boolean {
   )
 }
 
+export function hasSuperAdminRole(roles: string[] | undefined): boolean {
+  return roles?.some((role) => role.trim().replace(/^ROLE_/i, "").toUpperCase() === "SUPER_ADMIN") ?? false
+}
+
+export function accessTokenHasSuperAdminRole(token: string): boolean {
+  try {
+    const payload = token.split(".")[1]
+    if (!payload) return false
+    const normalized = payload.replace(/-/g, "+").replace(/_/g, "/")
+    const decoded = JSON.parse(atob(normalized)) as { roles?: unknown }
+    return Array.isArray(decoded.roles) && hasSuperAdminRole(decoded.roles.filter((role): role is string => typeof role === "string"))
+  } catch {
+    return false
+  }
+}
+
 export function accessTokenHasAdminRole(token: string): boolean {
   try {
     const payload = token.split(".")[1]

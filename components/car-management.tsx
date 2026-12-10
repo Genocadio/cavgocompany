@@ -7,7 +7,7 @@ import { formatSpeed, parseTimestampToDate } from "@/lib/utils"
 import SpeedBearingDisplay from "@/components/speed-bearing-display"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
-import { History, MapIcon, Navigation, Activity, ArrowRight, Search, SlidersHorizontal, X, AlertTriangle } from "lucide-react"
+import { History, MapIcon, Navigation, Activity, ArrowRight, Search, SlidersHorizontal, X, AlertTriangle, Package } from "lucide-react"
 import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
 
@@ -63,12 +63,15 @@ const formatKm = (km?: number) => {
 
 export default function CarManagement({
   cars,
+  packageCountsByCarId = {},
   onSelectCar,
   onViewOnMap,
   onViewDetails,
   onViewTrip,
 }: {
   cars: Car[]
+  /** Recent package count per car id, used to surface package activity on the fleet cards. */
+  packageCountsByCarId?: Record<string, number>
   onSelectCar: (car: Car) => void
   onViewOnMap?: (car: Car) => void
   onViewDetails?: (car: Car) => void
@@ -209,6 +212,21 @@ export default function CarManagement({
           >
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
               <CardTitle className="text-xl font-bold font-mono">{car.plateNumber}</CardTitle>
+              {(() => {
+                const supportsPackages = (car.serviceType ?? "PASSENGER_CARGO") !== "PASSENGER"
+                const packageCount = packageCountsByCarId[car.id] ?? 0
+                if (!supportsPackages || packageCount <= 0) return null
+                return (
+                  <Badge
+                    variant="outline"
+                    className="flex shrink-0 items-center gap-1"
+                    title={`${packageCount} package${packageCount === 1 ? "" : "s"} in the last 30 days`}
+                  >
+                    <Package className="h-3.5 w-3.5" />
+                    {packageCount}
+                  </Badge>
+                )
+              })()}
             </CardHeader>
             <CardContent>
               {/* GPS Warning or Timestamp */}

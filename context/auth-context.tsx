@@ -5,12 +5,14 @@ import { useRouter, usePathname } from "next/navigation"
 import {
   clearNexxauthSession,
   accessTokenHasAdminRole,
+  accessTokenHasSuperAdminRole,
   fetchCompanyMembership,
   getAccessToken,
   getRefreshToken,
   getStoredUser,
   getTokenExpiry,
   hasAdminRole,
+  hasSuperAdminRole,
   loginWithNexxauth,
   logoutFromNexxauth,
   refreshNexxauthSession,
@@ -29,12 +31,14 @@ interface User {
   companyId: number | null
   companyName: string | null
   companyUserRole: string | null
+  isSuperAdmin: boolean
 }
 
 interface AuthContextType {
   user: User | null
   token: string | null
   isAuthenticated: boolean
+  isSuperAdmin: boolean
   isLoading: boolean
   error: string | null
   login: (identifier: string, password: string) => Promise<void>
@@ -59,6 +63,7 @@ function makeUser(
     membership && membership.status?.toUpperCase() !== "INACTIVE" ? membership.companyId : null
   const hasActiveMembership = companyId != null
 
+  const superAdmin = hasSuperAdminRole(authUser?.roles) || cachedUser?.isSuperAdmin === true
   return {
     userId: membership?.id ?? authUser?.id ?? cachedUser?.userId ?? 0,
     username,
@@ -69,6 +74,7 @@ function makeUser(
     companyId,
     companyName: companyId == null ? null : membership?.companyName ?? null,
     companyUserRole: companyId == null ? null : membership?.role ?? null,
+    isSuperAdmin: superAdmin,
   }
 }
 
@@ -76,6 +82,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null)
   const [isLoading, setIsLoading] = useState(true)
   const [token, setToken] = useState<string | null>(null)
+  const [isSuperAdmin, setIsSuperAdmin] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const router = useRouter()
   const pathname = usePathname()
@@ -85,7 +92,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const nextUser = makeUser(authUser, membership, getStoredUser<User>())
     localStorage.setItem("user", JSON.stringify(nextUser))
     setUser(nextUser)
-    setToken(getAccessToken())
+    const currentToken = getAccessToken()
+    setToken(currentToken)
+    setIsSuperAdmin(
+      hasSuperAdminRole(authUser?.roles) || (currentToken ? accessTokenHasSuperAdminRole(currentToken) : false)
+    )
   }, [])
 
   const login = useCallback(async (identifier: string, password: string) => {
@@ -97,6 +108,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         throw new Error("This account does not have company administrator access. Contact your company administrator.")
       }
       saveNexxauthSession(response)
+      setIsSuperAdmin(hasSuperAdminRole(response.user.roles) || accessTokenHasSuperAdminRole(response.accessToken))
       await loadUser(response.user)
     } catch (loginError) {
       const message = loginError instanceof Error ? loginError.message : "Sign-in failed"
@@ -196,6 +208,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         user,
         token,
         isAuthenticated: !!user,
+        isSuperAdmin,
         isLoading,
         error,
         login,
