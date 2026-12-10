@@ -13,7 +13,7 @@ import {
   Package,
   Phone,
   Plus,
-  RefreshCw,
+  Settings,
   ShieldCheck,
   Users,
   X,
@@ -75,6 +75,14 @@ const emptyVehicle = {
   vehicleType: "BUS",
   serviceType: "PASSENGER_CARGO",
   capacity: "48",
+}
+
+const emptySettings = {
+  companyName: "",
+  email: "",
+  phone: "",
+  address: "",
+  city: "",
 }
 
 const VEHICLE_TYPES = ["BUS", "MINIBUS", "VAN", "SUV", "SEDAN", "TRUCK", "MOTORCYCLE"]
@@ -204,6 +212,18 @@ export default function CompanyOverviewPage() {
   const [error, setError] = useState<string | null>(null)
   const [addVehicleOpen, setAddVehicleOpen] = useState(false)
   const [vehicleForm, setVehicleForm] = useState(emptyVehicle)
+  const [settingsForm, setSettingsForm] = useState(emptySettings)
+
+  useEffect(() => {
+    if (!company) return
+    setSettingsForm({
+      companyName: company.companyName ?? "",
+      email: company.email ?? "",
+      phone: company.phone ?? "",
+      address: company.address ?? "",
+      city: company.city ?? "",
+    })
+  }, [company])
 
   const endDate = useMemo(() => localDateString(new Date()), [])
   const startDate = useMemo(() => {
@@ -278,6 +298,35 @@ export default function CompanyOverviewPage() {
       },
       status === "ACTIVE" ? "Company activated" : "Company suspended",
     )
+
+  const saveSettings = async () => {
+    if (!company) return
+    if (!settingsForm.companyName.trim()) {
+      setError("Company name is required.")
+      return
+    }
+    setBusy("settings:save")
+    setError(null)
+    try {
+      await overviewApi(`/main/super-admin/companies/${company.id}`, {
+        method: "PUT",
+        body: JSON.stringify({
+          companyName: settingsForm.companyName.trim(),
+          email: settingsForm.email.trim() || undefined,
+          phone: settingsForm.phone.trim() || undefined,
+          address: settingsForm.address.trim() || undefined,
+          city: settingsForm.city.trim() || undefined,
+          status: company.status || "ACTIVE",
+        }),
+      })
+      refetchCompany()
+      toast({ title: "Company updated", description: "Company details were saved." })
+    } catch (saveError) {
+      setError(saveError instanceof Error ? saveError.message : "Could not save company details")
+    } finally {
+      setBusy(null)
+    }
+  }
 
   const approveRequest = (kind: "access" | "admin", id: number) =>
     void run(
@@ -358,7 +407,7 @@ export default function CompanyOverviewPage() {
     }
   }, [cars, staff.length, accessRequests.length, adminRequests.length, packageActivity.inProgressPackages])
 
-  if (authLoading || (isSuperAdmin && companyLoading)) {
+  if (authLoading || (isSuperAdmin && companyLoading && !company)) {
     return (
       <div className="flex min-h-screen w-full items-center justify-center bg-background">
         <div className="mx-auto w-full max-w-5xl space-y-4 p-4">
@@ -416,27 +465,10 @@ export default function CompanyOverviewPage() {
             </div>
             <p className="mt-1 text-sm text-muted-foreground">Code: {company.companyCode}</p>
             <p className="mt-1 text-sm text-muted-foreground">
-              {[company.email, company.phone, company.city].filter(Boolean).join(" · ") || "No contact details"}
+              {[company.email, company.phone, company.address, company.city].filter(Boolean).join(" · ") || "No contact details"}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <Button variant="outline" disabled={busy !== null} onClick={() => {
-              void refetchCars()
-              void loadManagement(false)
-            }}>
-              <RefreshCw className={carsLoading || dataLoading ? "animate-spin" : ""} /> Refresh
-            </Button>
-            {company.status === "SUSPENDED" || company.status === "INACTIVE" ? (
-              <Button disabled={busy !== null} onClick={() => changeCompanyStatus("ACTIVE")}>
-                {busy === "company:ACTIVE" ? <Loader2 className="animate-spin" /> : <Check />}
-                Activate company
-              </Button>
-            ) : (
-              <Button variant="outline" disabled={busy !== null} onClick={() => changeCompanyStatus("SUSPENDED")}>
-                {busy === "company:SUSPENDED" ? <Loader2 className="animate-spin" /> : <X />}
-                Suspend company
-              </Button>
-            )}
             <Button onClick={() => router.push(`/company/${company.id}/fleet`)}>
               Fleet dashboard <ChevronRight />
             </Button>
@@ -467,6 +499,9 @@ export default function CompanyOverviewPage() {
             </TabsTrigger>
             <TabsTrigger value="requests">
               <ShieldCheck /> Requests ({metrics.requests})
+            </TabsTrigger>
+            <TabsTrigger value="settings">
+              <Settings /> Settings
             </TabsTrigger>
           </TabsList>
 
@@ -695,6 +730,105 @@ export default function CompanyOverviewPage() {
                       </div>
                     </div>
                   ))
+                )}
+              </CardContent>
+            </Card>
+          </TabsContent>
+
+          <TabsContent value="settings" className="space-y-4">
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base">Company details</CardTitle>
+                <CardDescription>Update the company name and contact information.</CardDescription>
+              </CardHeader>
+              <CardContent className="grid gap-3 sm:grid-cols-2">
+                <div className="space-y-1 sm:col-span-2">
+                  <Label htmlFor="settingsCompanyName">Company name</Label>
+                  <Input
+                    id="settingsCompanyName"
+                    value={settingsForm.companyName}
+                    onChange={(event) =>
+                      setSettingsForm((form) => ({ ...form, companyName: event.target.value }))
+                    }
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor="settingsCompanyEmail">Email</Label>
+                  <Input
+                    id="settingsCompanyEmail"
+                    type="email"
+                    value={settingsForm.email}
+                    onChange={(event) =>
+                      setSettingsForm((form) => ({ ...form, email: event.target.value }))
+                    }
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor="settingsCompanyPhone">Phone</Label>
+                  <Input
+                    id="settingsCompanyPhone"
+                    value={settingsForm.phone}
+                    onChange={(event) =>
+                      setSettingsForm((form) => ({ ...form, phone: event.target.value }))
+                    }
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor="settingsCompanyCity">City</Label>
+                  <Input
+                    id="settingsCompanyCity"
+                    value={settingsForm.city}
+                    onChange={(event) =>
+                      setSettingsForm((form) => ({ ...form, city: event.target.value }))
+                    }
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor="settingsCompanyCode">Company code</Label>
+                  <Input id="settingsCompanyCode" value={company.companyCode} disabled />
+                  <p className="text-xs text-muted-foreground">The company code cannot be changed.</p>
+                </div>
+                <div className="space-y-1 sm:col-span-2">
+                  <Label htmlFor="settingsCompanyAddress">Address</Label>
+                  <Input
+                    id="settingsCompanyAddress"
+                    value={settingsForm.address}
+                    onChange={(event) =>
+                      setSettingsForm((form) => ({ ...form, address: event.target.value }))
+                    }
+                  />
+                </div>
+                <div className="flex justify-end sm:col-span-2">
+                  <Button onClick={() => void saveSettings()} disabled={busy !== null}>
+                    {busy === "settings:save" ? <Loader2 className="animate-spin" /> : <Check />}
+                    Save changes
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base">Company status</CardTitle>
+                <CardDescription>
+                  Suspending a company blocks its users and fleet operations without deleting any data.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2">
+                  <span className="text-sm text-muted-foreground">Current status</span>
+                  <Badge variant={statusVariant(company.status)}>{company.status || "UNKNOWN"}</Badge>
+                </div>
+                {company.status === "SUSPENDED" || company.status === "INACTIVE" ? (
+                  <Button disabled={busy !== null} onClick={() => changeCompanyStatus("ACTIVE")}>
+                    {busy === "company:ACTIVE" ? <Loader2 className="animate-spin" /> : <Check />}
+                    Activate company
+                  </Button>
+                ) : (
+                  <Button variant="outline" disabled={busy !== null} onClick={() => changeCompanyStatus("SUSPENDED")}>
+                    {busy === "company:SUSPENDED" ? <Loader2 className="animate-spin" /> : <X />}
+                    Suspend company
+                  </Button>
                 )}
               </CardContent>
             </Card>

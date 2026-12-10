@@ -6,7 +6,6 @@ import {
   ArrowLeft,
   CarFront,
   Loader2,
-  RefreshCw,
   ShieldCheck,
   UserRound,
   Users,
@@ -301,9 +300,6 @@ export default function CompanyAdminPage() {
               </p>
             </div>
           </div>
-          <Button variant="outline" disabled={busyAction !== null} onClick={() => void refresh().catch(() => undefined)}>
-            <RefreshCw /> Refresh
-          </Button>
         </div>
 
         {error && (

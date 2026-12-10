@@ -128,6 +128,29 @@ function handleSuperAdmin(path: string, method: string, init?: RequestInit): Res
     return json(company, 201)
   }
 
+  const companyMatch = path.match(/^\/main\/super-admin\/companies\/(\d+)$/)
+  if (companyMatch && method === "PUT") {
+    const id = Number(companyMatch[1])
+    const company = demoCompanyById(id)
+    if (!company) return error("Company not found", 404)
+    const body = bodyOf(init)
+    const companyName = String(body.companyName ?? "").trim()
+    if (!companyName) return error("Company name is required")
+    company.companyName = companyName
+    company.email = body.email ? String(body.email) : undefined
+    company.phone = body.phone ? String(body.phone) : undefined
+    company.address = body.address ? String(body.address) : undefined
+    company.city = body.city ? String(body.city) : undefined
+    if (body.status) {
+      const status = String(body.status)
+      if (!["ACTIVE", "INACTIVE", "SUSPENDED"].includes(status)) return error("Invalid company status")
+      company.status = status as "ACTIVE" | "INACTIVE" | "SUSPENDED"
+    }
+    persistDemoStore()
+    notifyDemo()
+    return json(company)
+  }
+
   const statusMatch = path.match(/^\/main\/super-admin\/companies\/(\d+)\/status$/)
   if (statusMatch && method === "PUT") {
     const id = Number(statusMatch[1])

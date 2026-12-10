@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { AlertCircle, ArrowLeft, Filter, Package, RefreshCcw, X } from "lucide-react"
+import { AlertCircle, ArrowLeft, Filter, Package, X } from "lucide-react"
 import AppHeader from "@/components/app-header"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
@@ -239,9 +239,6 @@ export default function CompanyPackagesPage() {
               Company package activity by date, trip, car, and driver (including booking-independent deliveries).
             </p>
           </div>
-          <Button variant="outline" size="sm" onClick={() => void refetch()} disabled={loading}>
-            <RefreshCcw className="mr-2 h-4 w-4" /> Refresh
-          </Button>
         </div>
 
         <Card>

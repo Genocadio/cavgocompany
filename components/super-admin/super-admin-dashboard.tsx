@@ -8,7 +8,6 @@ import {
   ChevronRight,
   Loader2,
   Plus,
-  RefreshCw,
   ShieldCheck,
   UserCog,
   X,
@@ -160,9 +159,6 @@ export default function SuperAdminDashboard() {
               Open a company overview, manage companies, or grant super administrator access.
             </p>
           </div>
-          <Button variant="outline" disabled={busy !== null} onClick={() => void load()}>
-            <RefreshCw className={loading ? "animate-spin" : ""} /> Refresh
-          </Button>
         </div>
 
         <div className="grid gap-3 sm:grid-cols-3">
