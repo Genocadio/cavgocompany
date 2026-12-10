@@ -92,6 +92,7 @@ type ApiDriver = {
 type ApiCar = {
   id?: string | number
   plate?: string
+  model?: string
   capacity?: number
   serviceType?: Car["serviceType"]
   isOnline?: boolean
@@ -192,8 +193,10 @@ export function useCompanyCars({ companyId, limit = 50, offset = 0 }: UseCompany
       return {
         id: item?.id?.toString() ?? "unknown",
         plateNumber: item?.plate ?? "N/A",
+        model: item?.model,
         serviceType: item?.serviceType ?? "PASSENGER_CARGO",
         capacity: item?.capacity,
+        isOnline: item?.isOnline === true,
         status: hasActiveTrip ? "with-trips" : "no-trips",
         speed: item?.currentLocation?.speed ?? 0,
         bearing: item?.currentLocation?.bearing ?? 0,

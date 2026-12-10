@@ -3,7 +3,8 @@
 import { useState, useEffect } from "react"
 import Image from "next/image"
 import { useRouter } from "next/navigation"
-import { LayoutDashboard, MapIcon, Clock3, Moon, Sun, Monitor, Check, Package, UserCog, ArrowLeft, Building2, RotateCcw, UserRound } from "lucide-react"
+import { LayoutDashboard, MapIcon, Clock3, Moon, Sun, Monitor, Package, UserCog, ArrowLeft, Building2, RotateCcw, UserRound } from "lucide-react"
+import { cn } from "@/lib/utils"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { useAuth } from "@/context/auth-context"
 import { useTheme } from "next-themes"
@@ -148,25 +149,35 @@ export default function AppHeader({ activeTab = "management", onToggleView, show
             <DropdownMenuLabel className="text-[11px] uppercase tracking-wide text-muted-foreground">
               Appearance
             </DropdownMenuLabel>
-            {(
-              [
-                { value: "system", label: "System", icon: Monitor },
-                { value: "light", label: "Light", icon: Sun },
-                { value: "dark", label: "Dark", icon: Moon },
-              ] as const
-            ).map(({ value, label, icon: Icon }) => (
-              <DropdownMenuItem
-                key={value}
-                onClick={() => setTheme(value)}
-                className="flex items-center justify-between cursor-pointer"
-              >
-                <span className="flex items-center gap-2 text-sm">
-                  <Icon className="w-4 h-4" />
-                  {label}
-                </span>
-                {mounted && theme === value && <Check className="w-4 h-4 text-primary" />}
-              </DropdownMenuItem>
-            ))}
+            <div className="flex items-center gap-1 px-1 pb-1">
+              {(
+                [
+                  { value: "system", label: "System", icon: Monitor },
+                  { value: "light", label: "Light", icon: Sun },
+                  { value: "dark", label: "Dark", icon: Moon },
+                ] as const
+              ).map(({ value, label, icon: Icon }) => {
+                const active = mounted && theme === value
+                return (
+                  <button
+                    key={value}
+                    type="button"
+                    title={label}
+                    aria-label={`${label} theme`}
+                    aria-pressed={active}
+                    onClick={() => setTheme(value)}
+                    className={cn(
+                      "flex h-8 flex-1 items-center justify-center rounded-md border transition-colors",
+                      active
+                        ? "border-primary bg-primary/10 text-primary"
+                        : "border-border text-muted-foreground hover:bg-muted hover:text-foreground",
+                    )}
+                  >
+                    <Icon className="h-4 w-4" />
+                  </button>
+                )
+              })}
+            </div>
             {isDemoMode() && (
               <>
                 <DropdownMenuSeparator />

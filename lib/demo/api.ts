@@ -10,6 +10,7 @@ import {
   notifyDemo,
   persistDemoStore,
   type DemoAdminRequest,
+  type DemoCar,
   type DemoStaff,
 } from "./store"
 
@@ -263,6 +264,46 @@ function handleCompanyAdmin(path: string, method: string, init?: RequestInit): R
   return null
 }
 
+function handleVehicles(path: string, method: string, init?: RequestInit): Response | null {
+  if (path !== "/main/vehicles" || method !== "POST") return null
+
+  const store = getDemoStore()
+  const body = bodyOf(init)
+  const companyCode = String(body.companyCode ?? "").trim().toLowerCase()
+  const company = store.companies.find((entry) => entry.companyCode.toLowerCase() === companyCode)
+  if (!company) return error("Company not found", 404)
+
+  const plate = String(body.licensePlate ?? "").trim().toUpperCase()
+  if (!plate) return error("License plate is required")
+  if (store.cars.some((car) => car.companyId === company.id && car.plate.toUpperCase() === plate)) {
+    return error("A vehicle with this license plate already exists")
+  }
+
+  const serviceType = String(body.serviceType ?? "PASSENGER_CARGO")
+  if (!["PASSENGER", "CARGO", "PASSENGER_CARGO"].includes(serviceType)) {
+    return error("Invalid service type")
+  }
+
+  const nextId = String(Math.max(0, ...store.cars.map((car) => Number(car.id) || 0)) + 1)
+  const make = String(body.make ?? "").trim()
+  const model = String(body.model ?? "").trim()
+  const car: DemoCar = {
+    id: nextId,
+    companyId: company.id,
+    plate,
+    model: [make, model].filter(Boolean).join(" ") || "Vehicle",
+    capacity: Number(body.capacity) || 0,
+    serviceType: serviceType as DemoCar["serviceType"],
+    isOnline: false,
+    driverId: null,
+    position: [-1.9441, 30.0619],
+  }
+  store.cars.push(car)
+  persistDemoStore()
+  notifyDemo()
+  return json({ ...car, initialPassword: `cavgo-${Math.random().toString(36).slice(2, 8)}` }, 201)
+}
+
 export async function demoFetch(input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> {
   await wait()
 
@@ -299,6 +340,9 @@ export async function demoFetch(input: RequestInfo | URL, init: RequestInit = {}
   if (path === "/main/company-admin-access-requests" && method === "POST") {
     return noContent()
   }
+
+  const vehicleResponse = handleVehicles(path, method, init)
+  if (vehicleResponse) return vehicleResponse
 
   const superAdminResponse = handleSuperAdmin(path, method, init)
   if (superAdminResponse) return superAdminResponse

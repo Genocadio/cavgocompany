@@ -31,8 +31,10 @@ export type VehicleServiceType = "PASSENGER" | "CARGO" | "PASSENGER_CARGO"
 export interface Car {
   id: string
   plateNumber: string
+  model?: string
   serviceType?: VehicleServiceType
   capacity?: number
+  isOnline?: boolean
   status: "with-trips" | "no-trips"
   speed: number
   bearing: number

@@ -29,11 +29,14 @@ export default function CompanyDashboard({
   companyId,
   companyName,
   showCompanySwitcher,
+  backHref = "/",
 }: {
   companyId: number
   companyName?: string | null
   /** Shows the super-admin company switcher bar when true. */
   showCompanySwitcher?: boolean
+  /** Where the header back arrow points (super-admin drill-down). */
+  backHref?: string
 }) {
   const { cars: fetchedCars, isLoading: carsLoading, error: carsError, refetch: refetchCars } = useCompanyCars({ companyId })
   const { trips: liveTrips, isReady: liveTripsReady } = useActiveCompanyTrips(companyId)
@@ -215,7 +218,7 @@ export default function CompanyDashboard({
           onToggleView={toggleView}
           showViewSwitcher={true}
           title={companyName || undefined}
-          backHref={showCompanySwitcher ? "/" : undefined}
+          backHref={showCompanySwitcher ? backHref : undefined}
         />
 
         <div className="flex-1 overflow-hidden relative">

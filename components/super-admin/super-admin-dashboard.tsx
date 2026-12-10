@@ -11,7 +11,6 @@ import {
   RefreshCw,
   ShieldCheck,
   UserCog,
-  Users,
   X,
 } from "lucide-react"
 import AppHeader from "@/components/app-header"
@@ -158,7 +157,7 @@ export default function SuperAdminDashboard() {
           <div>
             <h1 className="text-2xl font-semibold">Companies</h1>
             <p className="text-sm text-muted-foreground">
-              Open a company dashboard, manage companies, or grant super administrator access.
+              Open a company overview, manage companies, or grant super administrator access.
             </p>
           </div>
           <Button variant="outline" disabled={busy !== null} onClick={() => void load()}>
@@ -224,7 +223,19 @@ export default function SuperAdminDashboard() {
             ) : (
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                 {companies.map((company) => (
-                  <Card key={company.id} className="flex flex-col transition hover:border-primary/50 hover:shadow-md">
+                  <Card
+                    key={company.id}
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => router.push(`/company/${company.id}`)}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter" || event.key === " ") {
+                        event.preventDefault()
+                        router.push(`/company/${company.id}`)
+                      }
+                    }}
+                    className="flex cursor-pointer flex-col transition hover:border-primary/50 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
                     <CardHeader className="pb-3">
                       <div className="flex items-start justify-between gap-2">
                         <div className="p-2 bg-primary/10 rounded-lg">
@@ -239,68 +250,8 @@ export default function SuperAdminDashboard() {
                       <p className="truncate text-sm text-muted-foreground">
                         {[company.email, company.phone, company.city].filter(Boolean).join(" · ") || "No contact details"}
                       </p>
-
-                      <div className="mt-4 flex flex-col gap-2">
-                        <Button className="w-full justify-between" onClick={() => router.push(`/company/${company.id}`)}>
-                          <span className="inline-flex items-center gap-2">
-                            <ChevronRight className="h-4 w-4" /> Open dashboard
-                          </span>
-                        </Button>
-                        <Button
-                          className="w-full"
-                          variant="outline"
-                          onClick={() => router.push(`/admin?companyId=${company.id}`)}
-                        >
-                          <Users className="h-4 w-4" /> Manage users
-                        </Button>
-                      </div>
-
-                      <div className="mt-auto flex items-center justify-end gap-2 pt-4">
-                        {company.status !== "ACTIVE" && (
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            disabled={busy !== null}
-                            onClick={() =>
-                              void run(
-                                `activate:${company.id}`,
-                                () =>
-                                  api(`/main/super-admin/companies/${company.id}/status`, {
-                                    method: "PUT",
-                                    body: JSON.stringify({ status: "ACTIVE" }),
-                                  }),
-                                "Company activated",
-                              )
-                            }
-                          >
-                            {busy === `activate:${company.id}` ? (
-                              <Loader2 className="h-4 w-4 animate-spin" />
-                            ) : (
-                              <Check className="h-4 w-4" />
-                            )}
-                            Activate
-                          </Button>
-                        )}
-                        {company.status !== "SUSPENDED" && (
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            disabled={busy !== null}
-                            onClick={() =>
-                              void run(
-                                `suspend:${company.id}`,
-                                () =>
-                                  api(`/main/super-admin/companies/${company.id}/status`, {
-                                    method: "PUT",
-                                    body: JSON.stringify({ status: "SUSPENDED" }),
-                                  }),
-                                "Company suspended",
-                              )
-                            }
-                          >
-                            <X className="h-4 w-4" /> Suspend
-                          </Button>
-                        )}
+                      <div className="mt-auto flex items-center justify-end gap-1 pt-4 text-sm font-medium text-primary">
+                        Open overview <ChevronRight className="h-4 w-4" />
                       </div>
                     </CardContent>
                   </Card>
