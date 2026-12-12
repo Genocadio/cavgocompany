@@ -14,6 +14,8 @@ import { useTripDetails } from "@/hooks/use-trip-details"
 import { useTripSnapshot } from "@/hooks/use-trip-snapshot"
 import { SkeletonBookingSummary } from "@/components/ui/skeleton-card"
 import { formatSpeed, parseTimestampToDate, reverseGeocode } from "@/lib/utils"
+import { VehicleTypeIcon } from "@/components/vehicle-type-icon"
+import { canCarryPassengers } from "@/lib/vehicle-options"
 import { isTripNotStarted, navigationUnavailableNotice } from "@/lib/trip-availability"
 import {
   CommandDialog,
@@ -33,8 +35,7 @@ import {
 import "maplibre-gl/dist/maplibre-gl.css"
 
 /** Cargo-only vehicles do not sell passenger tickets. */
-const carSupportsTicketing = (car?: Car | null) =>
-  (car?.serviceType ?? "PASSENGER_CARGO") !== "CARGO"
+const carSupportsTicketing = (car?: Car | null) => canCarryPassengers(car?.serviceType)
 
 // MapPopupContent component with geocoding
 function MapPopupContent({
@@ -90,7 +91,10 @@ function MapPopupContent({
       }}
     >
       <div className="flex items-start justify-between gap-2">
-        <h3 className="font-bold text-lg leading-none mb-1">{car.plateNumber}</h3>
+        <h3 className="mb-1 flex items-center gap-1.5 font-bold text-lg leading-none">
+          <VehicleTypeIcon type={car.vehicleType} className="h-4 w-4" />
+          {car.plateNumber}
+        </h3>
         <div className="ml-2 flex items-center gap-2">
           {car.currentTrip && carSupportsTicketing(car) && (
             <Button
@@ -557,7 +561,8 @@ export default function MapView({
                       borderColor: isDark ? '#222' : 'var(--color-border)',
                     }}
                   >
-                    <div className="font-mono text-sm mb-1">
+                    <div className="mb-1 flex items-center gap-1 font-mono text-sm">
+                      <VehicleTypeIcon type={car.vehicleType} className="h-3.5 w-3.5" />
                       {car.plateNumber}
                     </div>
                     {car.currentTrip && (
@@ -830,6 +835,7 @@ return (
                   setSearchOpen(false)
                 }}
               >
+                <VehicleTypeIcon type={car.vehicleType} className="mr-2 h-4 w-4" />
                 {car.plateNumber}
               </CommandItem>
             ))}
@@ -859,7 +865,10 @@ return (
                   className="flex items-center justify-between p-3 bg-background rounded-md border border-border"
                 >
                   <div>
-                    <p className="font-bold font-mono">{car.plateNumber}</p>
+                    <p className="flex items-center gap-1.5 font-bold font-mono">
+                      <VehicleTypeIcon type={car.vehicleType} />
+                      {car.plateNumber}
+                    </p>
                     <p className="text-xs text-muted-foreground capitalize">Status: {car.status}</p>
                   </div>
                   <div className="text-right">
@@ -887,7 +896,8 @@ return (
             <DialogHeader>
               <DialogTitle className="flex items-center gap-2">
                 <Ticket className="w-5 h-5 text-blue-500" />
-                Trip Bookings - {focusedCar.plateNumber}
+                Trip Bookings - <VehicleTypeIcon type={focusedCar.vehicleType} className="h-4 w-4" />{" "}
+                {focusedCar.plateNumber}
               </DialogTitle>
             </DialogHeader>
 

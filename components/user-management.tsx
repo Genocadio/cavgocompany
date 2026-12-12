@@ -17,6 +17,8 @@ import {
   X,
 } from "lucide-react"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
+import { VehicleTypeIcon } from "@/components/vehicle-type-icon"
+import { UserStatusIcon } from "@/components/state-icons"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -38,7 +40,6 @@ import {
   normalizeRole,
   roleLabel,
   roleRank,
-  statusVariant,
   type AdminRequest,
   type CompanyRequest,
   type CompanyRole,
@@ -63,15 +64,6 @@ interface UserManagementPanelProps {
 
 function isActive(status?: string) {
   return (status ?? "ACTIVE").toUpperCase() === "ACTIVE"
-}
-
-function statusLabel(status?: string) {
-  const value = (status ?? "ACTIVE").toUpperCase()
-  if (value === "ACTIVE") return "Active"
-  if (value === "SUSPENDED") return "Deactivated"
-  if (value === "INACTIVE") return "Inactive"
-  if (value === "PENDING_VERIFICATION") return "Pending"
-  return value
 }
 
 export function UserManagementPanel({
@@ -365,9 +357,7 @@ export function UserManagementPanel({
                         <div className="flex flex-wrap items-center gap-2">
                           <p className="font-medium">{displayName(member, member.id)}</p>
                           <Badge variant="outline">{roleLabel(role)}</Badge>
-                          <Badge variant={statusVariant(member.status)}>
-                            {statusLabel(member.status)}
-                          </Badge>
+                          <UserStatusIcon status={member.status} />
                         </div>
                         <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
                           {member.email ? (
@@ -382,7 +372,8 @@ export function UserManagementPanel({
                           ) : null}
                           {member.vehicle?.licensePlate ? (
                             <span className="inline-flex items-center gap-1">
-                              <CarFront className="h-3.5 w-3.5" /> {member.vehicle.licensePlate}
+                              <VehicleTypeIcon type={member.vehicle.vehicleType} className="h-3.5 w-3.5" />
+                              {member.vehicle.licensePlate}
                             </span>
                           ) : null}
                         </div>
@@ -439,9 +430,9 @@ export function UserManagementPanel({
                           `User ID ${member.id}`}
                       </p>
                     </div>
-                    <Badge className="ml-auto" variant={statusVariant(member.status)}>
-                      {statusLabel(member.status)}
-                    </Badge>
+                    <div className="ml-auto">
+                      <UserStatusIcon status={member.status} />
+                    </div>
                   </div>
 
                   {!access.allowed ? (

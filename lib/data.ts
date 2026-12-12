@@ -1,3 +1,5 @@
+import type { VehicleType } from "@/lib/vehicle-options"
+
 export interface Trip {
   id: string
   start: [number, number]
@@ -32,6 +34,7 @@ export interface Car {
   id: string
   plateNumber: string
   model?: string
+  vehicleType?: VehicleType
   serviceType?: VehicleServiceType
   capacity?: number
   isOnline?: boolean

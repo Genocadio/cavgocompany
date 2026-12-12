@@ -3,6 +3,8 @@
 import { useState } from "react"
 import type { Car, Trip } from "@/lib/data"
 import SpeedBearingDisplay from "@/components/speed-bearing-display"
+import { VehicleTypeIcon } from "@/components/vehicle-type-icon"
+import { canCarryPassengers } from "@/lib/vehicle-options"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
@@ -17,6 +19,8 @@ export default function CarDetails({
 }) {
   const [selectedTrip, setSelectedTrip] = useState<Trip | null>(car.currentTrip || null)
   const [expandedTab, setExpandedTab] = useState<"details" | "bookings">("details")
+  // Cargo-only vehicles carry no seat bookings.
+  const showBookings = canCarryPassengers(car.serviceType)
 
   const allTrips = car.currentTrip ? [car.currentTrip, ...car.tripHistory] : car.tripHistory
 
@@ -33,7 +37,10 @@ export default function CarDetails({
         </button>
         <div className="flex items-center justify-between">
           <div>
-            <h1 className="text-3xl font-bold font-mono">{car.plateNumber}</h1>
+            <h1 className="flex items-center gap-2 font-mono text-3xl font-bold">
+              <VehicleTypeIcon type={car.vehicleType} className="h-7 w-7 text-primary" />
+              {car.plateNumber}
+            </h1>
             <p className="text-muted-foreground">Fleet ID: {car.id}</p>
           </div>
           <Badge variant={car.status === "with-trips" ? "default" : "secondary"} className="capitalize text-base py-1.5">
@@ -141,9 +148,9 @@ export default function CarDetails({
                 </CardHeader>
                 <CardContent>
                   <Tabs value={expandedTab} onValueChange={(v) => setExpandedTab(v as "details" | "bookings")}>
-                    <TabsList className="grid w-full grid-cols-2">
+                    <TabsList className={`grid w-full ${showBookings ? "grid-cols-2" : "grid-cols-1"}`}>
                       <TabsTrigger value="details">Trip Route</TabsTrigger>
-                      <TabsTrigger value="bookings">Bookings & Revenue</TabsTrigger>
+                      {showBookings && <TabsTrigger value="bookings">Bookings & Revenue</TabsTrigger>}
                     </TabsList>
 
                     <TabsContent value="details" className="mt-4 space-y-4">

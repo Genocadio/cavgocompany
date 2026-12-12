@@ -79,6 +79,7 @@ export default function CompanyFleetPage() {
     <CompanyDashboard
       companyId={company.id}
       companyName={company.companyName}
+      companyCode={company.companyCode}
     />
   )
 }

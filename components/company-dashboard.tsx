@@ -7,11 +7,13 @@ import MapView from "@/components/map-view"
 import CarManagement from "@/components/car-management"
 import AppHeader from "@/components/app-header"
 import CarDetails from "@/components/car-details"
+import { AddVehicleDialog } from "@/components/add-vehicle-dialog"
 import TripDetailsDialog from "@/components/trip-details-dialog"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
 import { ChevronRight, LayoutDashboard } from "lucide-react"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import CarIcon from "@/components/car-icon"
+import { VehicleTypeIcon } from "@/components/vehicle-type-icon"
 import { useCompanyCars, type CarWithTripId } from "@/hooks/use-company-cars"
 import { useTripDetails } from "@/hooks/use-trip-details"
 import { useToast } from "@/hooks/use-toast"
@@ -23,15 +25,22 @@ import {
   type TripViewOverride,
 } from "@/hooks/use-trip-subscriptions-manager"
 import { formatSpeed, reverseGeocode } from "@/lib/utils"
+import { useAuth } from "@/context/auth-context"
 import { navigationUnavailableNotice } from "@/lib/trip-availability"
 
 export default function CompanyDashboard({
   companyId,
   companyName,
+  companyCode,
 }: {
   companyId: number
   companyName?: string | null
+  /** Needed only when a super admin adds a vehicle. */
+  companyCode?: string | null
 }) {
+  const { user, isSuperAdmin } = useAuth()
+  const canAddVehicle = isSuperAdmin || user?.companyUserRole?.toUpperCase() === "ADMIN"
+  const [addVehicleOpen, setAddVehicleOpen] = useState(false)
   const { cars: fetchedCars, isLoading: carsLoading, error: carsError, refetch: refetchCars } = useCompanyCars({ companyId })
   const { trips: liveTrips, isReady: liveTripsReady } = useActiveCompanyTrips(companyId)
 
@@ -237,6 +246,7 @@ export default function CompanyDashboard({
                 <CarManagement
                   cars={carsView}
                   packageCountsByCarId={packageCountsByCarId}
+                  onAddVehicle={canAddVehicle ? () => setAddVehicleOpen(true) : undefined}
                   onSelectCar={(car) => setSelectedCar(car)}
                   onViewOnMap={handleViewOnMap}
                   onViewDetails={handleViewDetails}
@@ -278,7 +288,9 @@ export default function CompanyDashboard({
         <DialogContent className="sm:max-w-[600px] bg-card border-border">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-3 text-2xl">
-              <div className="p-2 bg-primary/20 rounded-lg"><CarIcon className="text-primary" /></div>
+              <div className="p-2 bg-primary/20 rounded-lg">
+                <VehicleTypeIcon type={selectedCar?.vehicleType} className="h-5 w-5 text-primary" />
+              </div>
               {selectedCar?.plateNumber}
             </DialogTitle>
           </DialogHeader>
@@ -338,6 +350,14 @@ export default function CompanyDashboard({
           </div>
         </DialogContent>
       </Dialog>
+
+      <AddVehicleDialog
+        open={addVehicleOpen}
+        onOpenChange={setAddVehicleOpen}
+        companyCode={companyCode}
+        companyName={companyName}
+        onCreated={refetchCars}
+      />
 
       <TripDetailsDialog
         open={!!viewingTrip && !!viewingTripCar}

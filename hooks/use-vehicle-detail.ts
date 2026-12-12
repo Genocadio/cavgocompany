@@ -3,9 +3,10 @@
 import { useCallback, useEffect, useState } from "react"
 import { authenticatedFetch, getGatewayBaseUrl, RequestTimeoutError } from "@/lib/auth-client"
 import type { VehicleServiceType } from "@/lib/data"
+import type { VehicleType } from "@/lib/vehicle-options"
 
 export type VehicleStatus = "AVAILABLE" | "OCCUPIED" | "MAINTENANCE" | "OUT_OF_SERVICE"
-export type VehicleType = "SEDAN" | "SUV" | "TRUCK" | "VAN" | "MOTORCYCLE" | "BUS" | "MINIBUS"
+export type { VehicleType }
 
 export interface VehicleDriver {
   id: string | number

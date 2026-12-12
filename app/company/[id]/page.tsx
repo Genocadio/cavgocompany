@@ -4,13 +4,19 @@ import { useCallback, useEffect, useMemo, useState } from "react"
 import { useParams, useRouter } from "next/navigation"
 import {
   Activity,
+  Building2,
   CarFront,
   Check,
   ChevronRight,
+  Hash,
   Loader2,
+  Mail,
+  MapPin,
   Package,
-  Plus,
+  Phone,
   Settings,
+  ShieldCheck,
+  Trash2,
   Users,
   X,
 } from "lucide-react"
@@ -19,15 +25,19 @@ import { UserManagementPanel } from "@/components/user-management"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog"
+import { Card, CardContent } from "@/components/ui/card"
+import { SettingsRow, SettingsSection } from "@/components/settings/settings-section"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -37,18 +47,9 @@ import { useAuth } from "@/context/auth-context"
 import { useCompanyCars } from "@/hooks/use-company-cars"
 import { ALL_PACKAGE_STATUSES, useCompanyPackages } from "@/hooks/use-company-packages"
 import { useSuperAdminCompany } from "@/hooks/use-super-admin-company"
-import { authenticatedFetch, getGatewayBaseUrl } from "@/lib/auth-client"
 import { setSelectedCompanyId } from "@/lib/super-admin-company"
-import type { AdminRequest, CompanyRequest, CompanyStaff } from "@/lib/user-management"
-
-const emptyVehicle = {
-  licensePlate: "",
-  make: "",
-  model: "",
-  vehicleType: "BUS",
-  serviceType: "PASSENGER_CARGO",
-  capacity: "48",
-}
+import { statusVariant } from "@/lib/super-admin-api"
+import { managementApi, type AdminRequest, type CompanyRequest, type CompanyStaff } from "@/lib/user-management"
 
 const emptySettings = {
   companyName: "",
@@ -58,69 +59,11 @@ const emptySettings = {
   city: "",
 }
 
-const VEHICLE_TYPES = ["BUS", "MINIBUS", "VAN", "SUV", "SEDAN", "TRUCK", "MOTORCYCLE"]
-const SERVICE_TYPES = [
-  { value: "PASSENGER", label: "Passenger" },
-  { value: "CARGO", label: "Cargo" },
-  { value: "PASSENGER_CARGO", label: "Passenger + Cargo" },
-] as const
-
 function localDateString(date: Date): string {
   const year = date.getFullYear()
   const month = String(date.getMonth() + 1).padStart(2, "0")
   const day = String(date.getDate()).padStart(2, "0")
   return `${year}-${month}-${day}`
-}
-
-async function overviewApi<T>(path: string, init?: RequestInit): Promise<T> {
-  let response: Response
-  try {
-    response = await authenticatedFetch(`${getGatewayBaseUrl()}${path}`, {
-      ...init,
-      headers: { "Content-Type": "application/json", ...init?.headers },
-    })
-  } catch {
-    throw new Error("Could not reach Cavgo. Check your connection and try again.")
-  }
-
-  if (!response.ok) {
-    const body = await response.text()
-    let message = `Request failed (HTTP ${response.status})`
-    if (body) {
-      try {
-        const parsed = JSON.parse(body) as { message?: unknown; error?: unknown }
-        if (typeof parsed.message === "string") message = parsed.message
-        else if (typeof parsed.error === "string") message = parsed.error
-      } catch {
-        message = body
-      }
-    }
-    throw new Error(message)
-  }
-  if (response.status === 204) return undefined as T
-  const text = await response.text()
-  if (!text) return undefined as T
-  return JSON.parse(text) as T
-}
-
-function statusVariant(status?: string): "default" | "secondary" | "destructive" | "outline" {
-  if (status === "ACTIVE" || status === "ONLINE" || status === "APPROVED") return "default"
-  if (status === "SUSPENDED" || status === "REJECTED") return "destructive"
-  return "secondary"
-}
-
-function serviceLabel(serviceType?: string) {
-  if (serviceType === "PASSENGER") return "Passenger"
-  if (serviceType === "CARGO") return "Cargo"
-  return "Passenger + Cargo"
-}
-
-function randomDeviceKey(): string {
-  const bytes = new Uint8Array(32)
-  crypto.getRandomValues(bytes)
-  let binary = ""
-  for (const byte of bytes) binary += String.fromCharCode(byte)
-  return btoa(binary)
 }
 
 function Metric({
@@ -184,7 +127,7 @@ export default function CompanyOverviewPage() {
           }),
     [loadedCompany, isSuperAdmin, canViewCompany, companyId, user?.companyName],
   )
-  const { cars, isLoading: carsLoading, error: carsError, refetch: refetchCars } = useCompanyCars({
+  const { cars } = useCompanyCars({
     companyId: canViewCompany ? companyId : null,
   })
 
@@ -193,18 +136,18 @@ export default function CompanyOverviewPage() {
   const [adminRequests, setAdminRequests] = useState<AdminRequest[]>([])
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [tab, setTab] = useState("vehicles")
+  const [tab, setTab] = useState("users")
 
-  // /company/1?tab=users opens the users tab directly.
+  // /company/1?tab=users opens the users tab directly. Ignore old links to
+  // the removed vehicles tab.
   useEffect(() => {
     const requested = new URLSearchParams(window.location.search).get("tab")
-    if (requested) setTab(requested)
+    if (requested === "users" || requested === "settings") setTab(requested)
   }, [])
-  const [addVehicleOpen, setAddVehicleOpen] = useState(false)
-  const [vehicleForm, setVehicleForm] = useState(emptyVehicle)
   const [settingsForm, setSettingsForm] = useState(emptySettings)
+  const [editingCompany, setEditingCompany] = useState(false)
 
-  useEffect(() => {
+  const resetSettingsForm = useCallback(() => {
     if (!company) return
     setSettingsForm({
       companyName: company.companyName ?? "",
@@ -214,6 +157,12 @@ export default function CompanyOverviewPage() {
       city: company.city ?? "",
     })
   }, [company])
+
+  useEffect(() => {
+    // Keep what the user typed: the company record refreshes in the background.
+    if (editingCompany) return
+    resetSettingsForm()
+  }, [resetSettingsForm, editingCompany])
 
   const endDate = useMemo(() => localDateString(new Date()), [])
   const startDate = useMemo(() => {
@@ -235,9 +184,9 @@ export default function CompanyOverviewPage() {
       try {
         const base = `/main/company-admin/companies/${companyId}`
         const [nextStaff, nextAccess, nextAdmin] = await Promise.all([
-          overviewApi<CompanyStaff[]>(`${base}/staff`),
-          overviewApi<CompanyRequest[]>(`${base}/access-requests`),
-          overviewApi<CompanyRequest[]>(`${base}/admin-access-requests`),
+          managementApi<CompanyStaff[]>(`${base}/staff`),
+          managementApi<CompanyRequest[]>(`${base}/access-requests`),
+          managementApi<CompanyRequest[]>(`${base}/admin-access-requests`),
         ])
         setStaff(nextStaff)
         setAccessRequests(nextAccess)
@@ -277,7 +226,7 @@ export default function CompanyOverviewPage() {
     void run(
       `company:${status}`,
       async () => {
-        await overviewApi(`/main/super-admin/companies/${companyId}/status`, {
+        await managementApi(`/main/super-admin/companies/${companyId}/status`, {
           method: "PUT",
           body: JSON.stringify({ status }),
         })
@@ -285,6 +234,23 @@ export default function CompanyOverviewPage() {
       },
       status === "ACTIVE" ? "Company activated" : "Company suspended",
     )
+
+  const [deleteOpen, setDeleteOpen] = useState(false)
+
+  const deleteCompany = async () => {
+    setBusy("company:DELETE")
+    setError(null)
+    try {
+      await managementApi(`/main/super-admin/companies/${companyId}`, { method: "DELETE" })
+      setDeleteOpen(false)
+      toast({ title: "Company deleted", description: `${company?.companyName ?? "The company"} was removed.` })
+      router.push("/admin")
+    } catch (deleteError) {
+      setError(deleteError instanceof Error ? deleteError.message : "Could not delete the company")
+    } finally {
+      setBusy(null)
+    }
+  }
 
   const saveSettings = async () => {
     if (!company) return
@@ -295,7 +261,9 @@ export default function CompanyOverviewPage() {
     setBusy("settings:save")
     setError(null)
     try {
-      await overviewApi(`/main/super-admin/companies/${company.id}`, {
+      // Details only. Status has its own action, so a stale form value can
+      // never put an old status back.
+      await managementApi(`/main/super-admin/companies/${company.id}`, {
         method: "PUT",
         body: JSON.stringify({
           companyName: settingsForm.companyName.trim(),
@@ -303,53 +271,13 @@ export default function CompanyOverviewPage() {
           phone: settingsForm.phone.trim() || undefined,
           address: settingsForm.address.trim() || undefined,
           city: settingsForm.city.trim() || undefined,
-          status: company.status || "ACTIVE",
         }),
       })
       refetchCompany()
+      setEditingCompany(false)
       toast({ title: "Company updated", description: "Company details were saved." })
     } catch (saveError) {
       setError(saveError instanceof Error ? saveError.message : "Could not save company details")
-    } finally {
-      setBusy(null)
-    }
-  }
-
-  const submitVehicle = async () => {
-    if (!company) return
-    if (!vehicleForm.licensePlate.trim() || !vehicleForm.make.trim() || !vehicleForm.model.trim()) {
-      setError("License plate, make and model are required.")
-      return
-    }
-    setBusy("vehicle:create")
-    setError(null)
-    try {
-      const cargoOnly = vehicleForm.serviceType === "CARGO"
-      const created = await overviewApi<{ initialPassword?: string }>(`/main/vehicles`, {
-        method: "POST",
-        body: JSON.stringify({
-          companyCode: company.companyCode,
-          licensePlate: vehicleForm.licensePlate.trim().toUpperCase(),
-          make: vehicleForm.make.trim(),
-          model: vehicleForm.model.trim(),
-          vehicleType: cargoOnly ? "TRUCK" : vehicleForm.vehicleType,
-          serviceType: vehicleForm.serviceType,
-          capacity: cargoOnly ? 0 : Number(vehicleForm.capacity) || 0,
-          pubKey: randomDeviceKey(),
-          status: "AVAILABLE",
-        }),
-      })
-      setAddVehicleOpen(false)
-      setVehicleForm(emptyVehicle)
-      await refetchCars()
-      toast({
-        title: "Vehicle added",
-        description: created?.initialPassword
-          ? `Initial device password: ${created.initialPassword}`
-          : `${vehicleForm.licensePlate.trim().toUpperCase()} was added to the fleet.`,
-      })
-    } catch (createError) {
-      setError(createError instanceof Error ? createError.message : "Could not add the vehicle")
     } finally {
       setBusy(null)
     }
@@ -466,9 +394,6 @@ export default function CompanyOverviewPage() {
 
         <Tabs value={tab} onValueChange={setTab} className="space-y-4">
           <TabsList className="h-auto w-full flex-wrap justify-start p-1 sm:w-auto">
-            <TabsTrigger value="vehicles">
-              <CarFront /> Vehicles ({cars.length})
-            </TabsTrigger>
             <TabsTrigger value="users">
               <Users /> Users ({staff.length})
             </TabsTrigger>
@@ -476,72 +401,6 @@ export default function CompanyOverviewPage() {
               <Settings /> Settings
             </TabsTrigger>
           </TabsList>
-
-          <TabsContent value="vehicles" className="space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-sm text-muted-foreground">
-                {cars.length} vehicle{cars.length === 1 ? "" : "s"} in this fleet.
-              </p>
-              <Button size="sm" className="rounded-full" onClick={() => setAddVehicleOpen(true)}>
-                <Plus /> Add vehicle
-              </Button>
-            </div>
-
-            {carsError ? (
-              <Alert variant="destructive">
-                <AlertTitle>Could not load vehicles</AlertTitle>
-                <AlertDescription>{carsError}</AlertDescription>
-              </Alert>
-            ) : carsLoading && cars.length === 0 ? (
-              <div className="space-y-3">
-                {[0, 1, 2].map((index) => (
-                  <Skeleton key={index} className="h-24 w-full rounded-xl" />
-                ))}
-              </div>
-            ) : cars.length === 0 ? (
-              <Card>
-                <CardContent className="py-12 text-center text-sm text-muted-foreground">
-                  No vehicles yet. Add the first vehicle to this company.
-                </CardContent>
-              </Card>
-            ) : (
-              cars.map((car) => (
-                <Card key={car.id}>
-                  <CardContent className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between">
-                    <div className="flex items-start gap-3">
-                      <div className="rounded-lg bg-primary/10 p-2 text-primary">
-                        <CarFront className="h-5 w-5" />
-                      </div>
-                      <div>
-                        <div className="flex flex-wrap items-center gap-2">
-                          <p className="font-medium">{car.plateNumber}</p>
-                          <Badge variant="outline">{serviceLabel(car.serviceType)}</Badge>
-                        </div>
-                        <p className="text-sm text-muted-foreground">
-                          {car.model || "Vehicle"}
-                          {car.capacity ? ` · ${car.capacity} ${car.serviceType === "CARGO" ? "kg" : "seats"}` : ""}
-                        </p>
-                        <p className="mt-1 text-sm text-muted-foreground">
-                          {car.currentTrip
-                            ? `${car.currentTrip.originName || "Origin"} → ${car.currentTrip.destinationName}`
-                            : "No active trip"}
-                          {car.currentDriver ? ` · Driver: ${car.currentDriver.name}` : ""}
-                        </p>
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-2 sm:justify-end">
-                      <Badge variant={car.isOnline ? "default" : "secondary"}>
-                        {car.isOnline ? "Online" : "Offline"}
-                      </Badge>
-                      <Button size="sm" variant="outline" className="rounded-full" onClick={() => router.push(`/car/${car.id}`)}>
-                        Manage <ChevronRight />
-                      </Button>
-                    </div>
-                  </CardContent>
-                </Card>
-              ))
-            )}
-          </TabsContent>
 
           <TabsContent value="users" className="mt-2">
             <UserManagementPanel
@@ -559,16 +418,23 @@ export default function CompanyOverviewPage() {
           </TabsContent>
 
           <TabsContent value="settings" className="space-y-4">
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-base">Company details</CardTitle>
-                <CardDescription>
-                  {isSuperAdmin
-                    ? "Update the company name and contact information."
-                    : "Contact details for your company."}
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="grid gap-3 sm:grid-cols-2">
+            {company ? (
+            <>
+            <SettingsSection
+              icon={Building2}
+              title="Company details"
+              canEdit={isSuperAdmin}
+              editing={editingCompany}
+              saving={busy === "settings:save"}
+              onEdit={() => setEditingCompany(true)}
+              onCancel={() => {
+                resetSettingsForm()
+                setEditingCompany(false)
+              }}
+              onSave={() => void saveSettings()}
+            >
+              {editingCompany ? (
+              <div className="grid gap-3 sm:grid-cols-2">
                 <div className="space-y-1 sm:col-span-2">
                   <Label htmlFor="settingsCompanyName">Company name</Label>
                   <Input
@@ -614,11 +480,6 @@ export default function CompanyOverviewPage() {
                     }
                   />
                 </div>
-                <div className="space-y-1">
-                  <Label htmlFor="settingsCompanyCode">Company code</Label>
-                  <Input id="settingsCompanyCode" value={company.companyCode} disabled />
-                  <p className="text-xs text-muted-foreground">The company code cannot be changed.</p>
-                </div>
                 <div className="space-y-1 sm:col-span-2">
                   <Label htmlFor="settingsCompanyAddress">Address</Label>
                   <Input
@@ -630,151 +491,83 @@ export default function CompanyOverviewPage() {
                     }
                   />
                 </div>
-                <div className="flex items-center justify-end gap-3 sm:col-span-2">
-                  {isSuperAdmin ? (
-                    <Button className="rounded-full" onClick={() => void saveSettings()} disabled={busy !== null}>
-                      {busy === "settings:save" ? <Loader2 className="animate-spin" /> : <Check />}
-                      Save changes
-                    </Button>
-                  ) : (
-                    <p className="text-xs text-muted-foreground">
-                      Contact a super admin to change company details.
-                    </p>
-                  )}
+              </div>
+              ) : (
+                <div className="grid gap-x-6 gap-y-1 sm:grid-cols-2">
+                  <SettingsRow icon={Building2} label="Name" value={company.companyName} />
+                  <SettingsRow icon={Mail} label="Email" value={company.email} />
+                  <SettingsRow icon={Phone} label="Phone" value={company.phone} />
+                  <SettingsRow icon={MapPin} label="City" value={company.city} />
+                  <SettingsRow icon={MapPin} label="Address" value={company.address} />
+                  <SettingsRow icon={Hash} label="Code" value={company.companyCode} />
                 </div>
-              </CardContent>
-            </Card>
+              )}
+            </SettingsSection>
 
             {isSuperAdmin && (
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-base">Company status</CardTitle>
-                <CardDescription>
-                  Suspending a company blocks its users and fleet operations without deleting any data.
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="flex flex-wrap items-center justify-between gap-3">
+            <SettingsSection icon={ShieldCheck} title="Company status" hint="Blocks users and fleet work">
+              <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-2">
-                  <span className="text-sm text-muted-foreground">Current status</span>
+                  <span className="text-sm text-muted-foreground">Status</span>
                   <Badge variant={statusVariant(company.status)}>{company.status || "UNKNOWN"}</Badge>
                 </div>
-                {company.status === "SUSPENDED" || company.status === "INACTIVE" ? (
-                  <Button disabled={busy !== null} onClick={() => changeCompanyStatus("ACTIVE")}>
-                    {busy === "company:ACTIVE" ? <Loader2 className="animate-spin" /> : <Check />}
-                    Activate company
-                  </Button>
-                ) : (
-                  <Button variant="outline" disabled={busy !== null} onClick={() => changeCompanyStatus("SUSPENDED")}>
-                    {busy === "company:SUSPENDED" ? <Loader2 className="animate-spin" /> : <X />}
-                    Suspend company
-                  </Button>
-                )}
-              </CardContent>
-            </Card>
+                <div className="flex flex-wrap items-center gap-2">
+                  {company.status === "SUSPENDED" || company.status === "INACTIVE" ? (
+                    <Button disabled={busy !== null} onClick={() => changeCompanyStatus("ACTIVE")}>
+                      {busy === "company:ACTIVE" ? <Loader2 className="animate-spin" /> : <Check />}
+                      Activate
+                    </Button>
+                  ) : (
+                    <Button variant="outline" disabled={busy !== null} onClick={() => changeCompanyStatus("SUSPENDED")}>
+                      {busy === "company:SUSPENDED" ? <Loader2 className="animate-spin" /> : <X />}
+                      Suspend
+                    </Button>
+                  )}
+                  {company.status === "SUSPENDED" && (
+                    <AlertDialog open={deleteOpen} onOpenChange={setDeleteOpen}>
+                      <AlertDialogTrigger asChild>
+                        <Button variant="destructive" disabled={busy !== null}>
+                          {busy === "company:DELETE" ? <Loader2 className="animate-spin" /> : <Trash2 />}
+                          Delete
+                        </Button>
+                      </AlertDialogTrigger>
+                      <AlertDialogContent>
+                        <AlertDialogHeader>
+                          <AlertDialogTitle>Delete {company.companyName}?</AlertDialogTitle>
+                          <AlertDialogDescription>
+                            This removes the company with its users, vehicles and requests. You cannot undo it.
+                          </AlertDialogDescription>
+                        </AlertDialogHeader>
+                        <AlertDialogFooter>
+                          <AlertDialogCancel disabled={busy !== null}>Cancel</AlertDialogCancel>
+                          <AlertDialogAction
+                            className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                            disabled={busy !== null}
+                            onClick={(event) => {
+                              event.preventDefault()
+                              void deleteCompany()
+                            }}
+                          >
+                            Delete company
+                          </AlertDialogAction>
+                        </AlertDialogFooter>
+                      </AlertDialogContent>
+                    </AlertDialog>
+                  )}
+                </div>
+              </div>
+              {company.status !== "SUSPENDED" && (
+                <p className="text-xs text-muted-foreground">Suspend the company before you delete it.</p>
+              )}
+            </SettingsSection>
+            )}
+            </>
+            ) : (
+              <Skeleton className="h-40 w-full rounded-2xl" />
             )}
           </TabsContent>
         </Tabs>
       </div>
-
-      <Dialog open={addVehicleOpen} onOpenChange={setAddVehicleOpen}>
-        <DialogContent className="sm:max-w-[520px]">
-          <DialogHeader>
-            <DialogTitle>Add vehicle</DialogTitle>
-            <DialogDescription>
-              Register a new vehicle for {company.companyName}. A device key is generated automatically.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="space-y-1 sm:col-span-2">
-              <Label htmlFor="vehiclePlate">License plate</Label>
-              <Input
-                id="vehiclePlate"
-                value={vehicleForm.licensePlate}
-                onChange={(event) => setVehicleForm((form) => ({ ...form, licensePlate: event.target.value }))}
-                placeholder="RAD 123 A"
-              />
-            </div>
-            <div className="space-y-1">
-              <Label htmlFor="vehicleMake">Make</Label>
-              <Input
-                id="vehicleMake"
-                value={vehicleForm.make}
-                onChange={(event) => setVehicleForm((form) => ({ ...form, make: event.target.value }))}
-                placeholder="Toyota"
-              />
-            </div>
-            <div className="space-y-1">
-              <Label htmlFor="vehicleModel">Model</Label>
-              <Input
-                id="vehicleModel"
-                value={vehicleForm.model}
-                onChange={(event) => setVehicleForm((form) => ({ ...form, model: event.target.value }))}
-                placeholder="Coaster"
-              />
-            </div>
-            <div className="space-y-1">
-              <Label htmlFor="vehicleServiceType">Service</Label>
-              <select
-                id="vehicleServiceType"
-                className="h-9 w-full rounded-md border bg-background px-3 text-sm"
-                value={vehicleForm.serviceType}
-                onChange={(event) =>
-                  setVehicleForm((form) => ({ ...form, serviceType: event.target.value }))
-                }
-              >
-                {SERVICE_TYPES.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="space-y-1">
-              <Label htmlFor="vehicleType">Vehicle type</Label>
-              <select
-                id="vehicleType"
-                className="h-9 w-full rounded-md border bg-background px-3 text-sm"
-                value={vehicleForm.serviceType === "CARGO" ? "TRUCK" : vehicleForm.vehicleType}
-                disabled={vehicleForm.serviceType === "CARGO"}
-                onChange={(event) => setVehicleForm((form) => ({ ...form, vehicleType: event.target.value }))}
-              >
-                {VEHICLE_TYPES.map((type) => (
-                  <option key={type} value={type}>
-                    {type}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="space-y-1 sm:col-span-2">
-              <Label htmlFor="vehicleCapacity">
-                {vehicleForm.serviceType === "CARGO" ? "Capacity (kg)" : "Passenger seats"}
-              </Label>
-              <Input
-                id="vehicleCapacity"
-                type="number"
-                min={0}
-                value={vehicleForm.capacity}
-                onChange={(event) => setVehicleForm((form) => ({ ...form, capacity: event.target.value }))}
-                disabled={vehicleForm.serviceType === "CARGO"}
-              />
-              <p className="text-xs text-muted-foreground">
-                {vehicleForm.serviceType === "CARGO"
-                  ? "Cargo-only vehicles are not bookable for passengers."
-                  : "Seats available for ticket sales."}
-              </p>
-            </div>
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setAddVehicleOpen(false)} disabled={busy !== null}>
-              Cancel
-            </Button>
-            <Button onClick={() => void submitVehicle()} disabled={busy !== null}>
-              {busy === "vehicle:create" ? <Loader2 className="animate-spin" /> : <Plus />}
-              Add vehicle
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
     </main>
   )
 }

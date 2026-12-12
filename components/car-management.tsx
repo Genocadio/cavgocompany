@@ -3,13 +3,30 @@
 import { useState, useMemo } from "react"
 import { useRouter } from "next/navigation"
 import type { Car } from "@/lib/data"
-import { formatSpeed, parseTimestampToDate } from "@/lib/utils"
-import SpeedBearingDisplay from "@/components/speed-bearing-display"
+import { cn, formatSpeed, parseTimestampToDate } from "@/lib/utils"
+import { VehicleTypeIcon } from "@/components/vehicle-type-icon"
+import { ConnectionIcon, ServiceTypeIcon } from "@/components/state-icons"
+import { canCarryCargo } from "@/lib/vehicle-options"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
-import { History, MapIcon, Navigation, Search, AlertTriangle, Package } from "lucide-react"
+import { History, MapIcon, Navigation, Search, AlertTriangle, Package, Plus, Filter, Check } from "lucide-react"
 import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
+
+/** The filter menu inside the search field: all, with a trip, or without. */
+const TRIP_FILTERS = [
+  { value: "all", label: "All vehicles" },
+  { value: "with", label: "With trips" },
+  { value: "no", label: "No trips" },
+] as const
+
+type TripFilter = (typeof TRIP_FILTERS)[number]["value"]
 
 const formatTimestamp = (timestamp?: string | number) => {
   if (timestamp == null) return null
@@ -64,6 +81,7 @@ const formatKm = (km?: number) => {
 export default function CarManagement({
   cars,
   packageCountsByCarId = {},
+  onAddVehicle,
   onSelectCar,
   onViewOnMap,
   onViewDetails,
@@ -72,6 +90,8 @@ export default function CarManagement({
   cars: Car[]
   /** Recent package count per car id, used to surface package activity on the fleet cards. */
   packageCountsByCarId?: Record<string, number>
+  /** Shown only to users who may add a vehicle. */
+  onAddVehicle?: () => void
   onSelectCar: (car: Car) => void
   onViewOnMap?: (car: Car) => void
   onViewDetails?: (car: Car) => void
@@ -79,22 +99,14 @@ export default function CarManagement({
 }) {
   const router = useRouter()
   const [searchQuery, setSearchQuery] = useState("")
-  const [filterTripsOnly, setFilterTripsOnly] = useState(false)
-  const [filterNoTrips, setFilterNoTrips] = useState(false)
+  const [tripFilter, setTripFilter] = useState<TripFilter>("all")
+  const activeFilter = TRIP_FILTERS.find((option) => option.value === tripFilter) ?? TRIP_FILTERS[0]
 
   const filteredCars = useMemo(() => {
-    let result = cars
-
-    if (filterTripsOnly) {
-      result = result.filter((car) => car.currentTrip)
-    }
-
-    if (filterNoTrips) {
-      result = result.filter((car) => !car.currentTrip)
-    }
-
-    return result
-  }, [cars, filterTripsOnly, filterNoTrips])
+    if (tripFilter === "with") return cars.filter((car) => car.currentTrip)
+    if (tripFilter === "no") return cars.filter((car) => !car.currentTrip)
+    return cars
+  }, [cars, tripFilter])
 
   const sortedCars = useMemo(() => {
     if (!searchQuery.trim()) return filteredCars
@@ -120,7 +132,7 @@ export default function CarManagement({
       <div className="mx-auto w-full max-w-6xl px-4 pb-24 pt-4 sm:px-6">
         {/* One compact toolbar replaces the floating search and filter buttons. */}
         <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-center gap-2 rounded-full border border-border bg-card px-4 py-2 shadow-sm">
+          <div className="flex items-center gap-1 rounded-full border border-border bg-card pl-4 pr-1.5 py-1.5 shadow-sm">
             <Search className="h-4 w-4 shrink-0 text-muted-foreground" />
             <Input
               placeholder="Search plate"
@@ -128,35 +140,47 @@ export default function CarManagement({
               onChange={(e) => setSearchQuery(e.target.value)}
               className="h-6 w-full border-0 bg-transparent p-0 text-sm shadow-none focus-visible:ring-0 sm:w-52"
             />
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button
+                  type="button"
+                  aria-label={`Filter: ${activeFilter.label}`}
+                  title={activeFilter.label}
+                  className={cn(
+                    "flex h-7 w-7 shrink-0 items-center justify-center rounded-full transition-colors",
+                    tripFilter === "all"
+                      ? "text-muted-foreground hover:bg-muted hover:text-foreground"
+                      : "bg-primary/15 text-primary hover:bg-primary/25",
+                  )}
+                >
+                  <Filter className="h-4 w-4" />
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-44">
+                {TRIP_FILTERS.map((option) => (
+                  <DropdownMenuItem
+                    key={option.value}
+                    onClick={() => setTripFilter(option.value)}
+                    className="cursor-pointer"
+                  >
+                    {option.label}
+                    {tripFilter === option.value ? <Check className="ml-auto h-4 w-4 text-primary" /> : null}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
-          <div className="flex items-center gap-2">
-            <Button
-              variant={filterTripsOnly ? "default" : "outline"}
-              size="sm"
-              className="rounded-full"
-              onClick={() => {
-                setFilterTripsOnly((prev) => !prev)
-                setFilterNoTrips(false)
-              }}
-            >
-              With trips
+          {onAddVehicle && (
+            <Button size="sm" className="rounded-full self-start sm:self-auto" onClick={onAddVehicle}>
+              <Plus />
+              Add vehicle
             </Button>
-            <Button
-              variant={filterNoTrips ? "default" : "outline"}
-              size="sm"
-              className="rounded-full"
-              onClick={() => {
-                setFilterNoTrips((prev) => !prev)
-                setFilterTripsOnly(false)
-              }}
-            >
-              No trips
-            </Button>
-          </div>
+          )}
         </div>
 
         <p className="mb-3 px-1 text-xs text-muted-foreground">
           {sortedCars.length} vehicle{sortedCars.length === 1 ? "" : "s"}
+          {tripFilter === "all" ? "" : ` · ${activeFilter.label.toLowerCase()}`}
         </p>
 
         {/* Cars Grid */}
@@ -164,135 +188,119 @@ export default function CarManagement({
         {sortedCars.map((car) => (
           <Card
             key={car.id}
-            className={`group transition-all cursor-pointer bg-card/50 ${
+            className={`group gap-2 py-4 transition-all cursor-pointer bg-card/50 ${
               matchingCarIds.has(car.id)
                 ? "border-primary border-2 bg-primary/5 ring-2 ring-primary/20"
                 : "hover:border-primary/50"
             }`}
             onClick={() => router.push(`/car/${car.id}`)}
           >
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-xl font-bold font-mono">{car.plateNumber}</CardTitle>
-              {(() => {
-                const supportsPackages = (car.serviceType ?? "PASSENGER_CARGO") !== "PASSENGER"
-                const packageCount = packageCountsByCarId[car.id] ?? 0
-                if (!supportsPackages || packageCount <= 0) return null
-                return (
-                  <Badge
-                    variant="outline"
-                    className="flex shrink-0 items-center gap-1"
-                    title={`${packageCount} package${packageCount === 1 ? "" : "s"} in the last 30 days`}
-                  >
-                    <Package className="h-3.5 w-3.5" />
-                    {packageCount}
-                  </Badge>
-                )
-              })()}
+            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-0">
+              <CardTitle className="flex items-center gap-2 font-mono text-lg font-bold">
+                <VehicleTypeIcon type={car.vehicleType} className="h-4 w-4 text-primary" />
+                {car.plateNumber}
+              </CardTitle>
+              <div className="flex shrink-0 items-center gap-1.5">
+                <ServiceTypeIcon serviceType={car.serviceType} />
+                <ConnectionIcon online={car.isOnline} />
+                {(() => {
+                  const supportsPackages = canCarryCargo(car.serviceType)
+                  const packageCount = packageCountsByCarId[car.id] ?? 0
+                  if (!supportsPackages || packageCount <= 0) return null
+                  return (
+                    <Badge
+                      variant="outline"
+                      className="flex shrink-0 items-center gap-1"
+                      title={`${packageCount} package${packageCount === 1 ? "" : "s"} in the last 30 days`}
+                    >
+                      <Package className="h-3.5 w-3.5" />
+                      {packageCount}
+                    </Badge>
+                  )
+                })()}
+              </div>
             </CardHeader>
-            <CardContent>
-              {/* GPS Warning or Timestamp */}
-              {!car.gpsTimestamp ? (
-                <div className="mb-3 p-2 rounded-md bg-amber-500/10 border border-amber-500/20 flex items-center gap-2">
-                  <AlertTriangle className="w-4 h-4 text-amber-500 flex-shrink-0" />
-                  <p className="text-xs text-amber-600 dark:text-amber-400 font-medium">No GPS data sent</p>
-                </div>
-              ) : (
-                <div 
-                  className="mb-3 p-2 rounded-md bg-emerald-500/10 border border-emerald-500/20 flex items-center gap-2 group/gps relative"
-                  title={`GPS data received: ${formatTimestamp(car.gpsTimestamp)}`}
+            <CardContent className="space-y-2.5">
+              {/* One compact line: GPS state, then speed. */}
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <span
+                  className={`flex items-center gap-1.5 ${
+                    car.gpsTimestamp
+                      ? "text-emerald-600 dark:text-emerald-400"
+                      : "text-amber-600 dark:text-amber-400"
+                  }`}
+                  title={
+                    car.gpsTimestamp
+                      ? `GPS data received: ${formatTimestamp(car.gpsTimestamp)}`
+                      : "This vehicle sent no GPS data"
+                  }
                 >
-                  <Navigation className="w-4 h-4 text-emerald-500 flex-shrink-0" />
-                  <p className="text-xs text-emerald-600 dark:text-emerald-400 font-medium">
-                    GPS active • {formatTimestamp(car.gpsTimestamp)}
-                  </p>
-                </div>
-              )}
-
-              <SpeedBearingDisplay
-                speed={car.speed}
-                bearing={car.bearing}
-                position={car.position}
-                className="mt-2"
-              />
+                  {car.gpsTimestamp ? (
+                    <Navigation className="h-3.5 w-3.5" />
+                  ) : (
+                    <AlertTriangle className="h-3.5 w-3.5" />
+                  )}
+                  <span className="font-medium">
+                    {car.gpsTimestamp ? formatTimestamp(car.gpsTimestamp) : "No GPS data"}
+                  </span>
+                </span>
+                <span className="flex items-baseline gap-1 font-medium">
+                  <span className="text-sm">
+                    {car.position[0] !== 0 || car.position[1] !== 0 ? formatSpeed(car.speed) : "_ _"}
+                  </span>
+                  <span className="text-[10px] text-muted-foreground">km/h</span>
+                </span>
+              </div>
 
               {car.currentTrip ? (
-                <div
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    onViewTrip?.(car, car.currentTrip)
-                  }}
-                  className="mt-6 p-4 rounded-lg bg-emerald-500/10 border border-emerald-500/20 cursor-pointer hover:bg-emerald-500/15 transition-colors"
-                >
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="text-xs font-bold text-emerald-500 uppercase">Current Trip</span>
-                    <Navigation className="w-4 h-4 text-emerald-500" />
-                  </div>
-                  <p className="text-sm font-medium truncate">
-                    {(car.currentTrip.originName || 'Origin')} → {car.currentTrip.destinationName || 'Destination'}
-                  </p>
-                  {(() => {
-                    const status = (car.currentTrip?.status || '').toLowerCase()
-                    const isScheduled = status.includes('scheduled') || status.includes('created')
-                    const isInProgress = status.includes('in_progress')
+                (() => {
+                  const status = (car.currentTrip?.status || "").toLowerCase()
+                  const isScheduled = status.includes("scheduled") || status.includes("created")
+                  const isInProgress = status.includes("in_progress")
+                  const sortedStops = car.currentTrip?.destinations
+                    ? [...car.currentTrip.destinations].sort((a, b) => (a.index ?? 0) - (b.index ?? 0))
+                    : []
+                  const isStopPassed = (d?: { isPassed?: boolean | string }) =>
+                    d?.isPassed === true || d?.isPassed === "true"
+                  const upcomingStop = sortedStops.find((d) => !isStopPassed(d)) || sortedStops.at(-1)
+                  const remainingMeters = upcomingStop?.remainingDistance ?? null
+                  const stopName = upcomingStop?.addres || car.currentTrip?.destinationName || "En route"
 
-                    if (isScheduled) {
-                      return (
-                        <div className="mt-2 text-xs text-muted-foreground space-y-0.5">
-                          <div className="font-semibold">Departure Time</div>
-                          <div>{formatDateTime(car.currentTrip.createdAt) || 'Not set'}</div>
-                        </div>
-                      )
-                    }
+                  let meta = ""
+                  if (isScheduled) meta = `Departs ${formatDateTime(car.currentTrip?.createdAt) || "—"}`
+                  else if (isInProgress && remainingMeters != null)
+                    meta = `${formatKm(remainingMeters / 1000)} to ${stopName}`
 
-                    if (isInProgress) {
-                      // Show remaining distance to the first unpassed destination (sorted by index)
-                      const sortedStops = car.currentTrip.destinations
-                        ? [...car.currentTrip.destinations].sort((a, b) => (a.index ?? 0) - (b.index ?? 0))
-                        : []
-
-                      const isStopPassed = (d: any) => {
-                        if (d == null) return false
-                        return d.isPassed === true || d.isPassed === 'true'
-                      }
-
-                      const firstUnpassed = sortedStops.find((d) => !isStopPassed(d)) || sortedStops.at(-1)
-                      const upcomingStop = firstUnpassed
-                      const remainingMeters = upcomingStop?.remainingDistance ?? null
-                      const label = upcomingStop?.addres || car.currentTrip.destinationName || 'En route'
-
-                      // Debug log to mirror trip details logic
-                      console.log('[CarManagement] remaining distance calc', {
-                        carId: car.id,
-                        tripId: car.currentTrip.id,
-                        destinations: sortedStops.map((d) => ({ id: d.id, idx: d.index, passed: isStopPassed(d), remaining: d.remainingDistance, addres: d.addres })),
-                        upcomingStop: upcomingStop ? { id: upcomingStop.id, addres: upcomingStop.addres, remaining: upcomingStop.remainingDistance } : null,
-                      })
-
-                      return (
-                        <div className="mt-2 text-xs text-muted-foreground space-y-0.5">
-                          <div className="font-semibold text-emerald-600">Remaining</div>
-                          <div>
-                            {remainingMeters != null ? formatKm(remainingMeters / 1000) : '—'}
-                            {label ? ` to ${label}` : ''}
-                          </div>
-                        </div>
-                      )
-                    }
-
-                    return null
-                  })()}
-                </div>
+                  return (
+                    <div
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        onViewTrip?.(car, car.currentTrip!)
+                      }}
+                      className="cursor-pointer rounded-lg border border-emerald-500/20 bg-emerald-500/10 px-2.5 py-2 transition-colors hover:bg-emerald-500/15"
+                    >
+                      <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wide text-emerald-600 dark:text-emerald-400">
+                        <Navigation className="h-3 w-3" /> Current trip
+                      </div>
+                      <p className="mt-0.5 truncate text-sm font-medium">
+                        {car.currentTrip?.originName || "Origin"} →{" "}
+                        {car.currentTrip?.destinationName || "Destination"}
+                      </p>
+                      {meta ? <p className="truncate text-xs text-muted-foreground">{meta}</p> : null}
+                    </div>
+                  )
+                })()
               ) : (
-                <div className="mt-6 p-4 rounded-lg bg-secondary/50 border border-border">
-                  <p className="text-sm text-muted-foreground flex items-center gap-2">
-                    <History className="w-4 h-4" />
-                    No active trip
-                  </p>
-                </div>
+                <p className="flex items-center gap-1.5 rounded-lg border border-border bg-secondary/40 px-2.5 py-2 text-xs text-muted-foreground">
+                  <History className="h-3.5 w-3.5" /> No active trip
+                </p>
               )}
 
-              <div className="mt-4 space-y-2">
-                <button
+              <div className="flex justify-end">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="rounded-full"
                   onClick={(e) => {
                     e.stopPropagation()
                     onViewOnMap?.(car)
@@ -303,11 +311,10 @@ export default function CarManagement({
                     !car.currentTrip &&
                     !(car as any).activeTripId
                   }
-                  className="w-full bg-primary text-primary-foreground py-2 rounded-md text-sm font-medium hover:bg-primary/90 transition-colors flex items-center justify-center gap-2 disabled:bg-muted disabled:text-muted-foreground disabled:cursor-not-allowed"
                 >
-                  <MapIcon className="w-4 h-4" />
-                  View on Map
-                </button>
+                  <MapIcon />
+                  Map
+                </Button>
               </div>
             </CardContent>
           </Card>

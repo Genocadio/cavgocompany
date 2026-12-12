@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react"
 import { useParams, useRouter } from "next/navigation"
 import {
   Activity,
@@ -11,6 +11,7 @@ import {
   ChevronUp,
   CircleSlash,
   Clock,
+  Hash,
   History,
   Loader2,
   MapPin,
@@ -20,6 +21,7 @@ import {
   Settings,
   Ticket,
   UserRound,
+  Users,
   Wrench,
   X,
 } from "lucide-react"
@@ -28,6 +30,10 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { SettingsRow, SettingsSection } from "@/components/settings/settings-section"
+import { VehicleTypeIcon } from "@/components/vehicle-type-icon"
+import { ConnectionIcon, ServiceTypeIcon, TripStatusIcon, VehicleStatusIcon } from "@/components/state-icons"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -50,9 +56,13 @@ import {
 } from "@/hooks/use-vehicle-detail"
 import { ALL_PACKAGE_STATUSES, useCompanyPackages, type CompanyPackage, type PackageCarrierLeg } from "@/hooks/use-company-packages"
 import { setSelectedCompanyId } from "@/lib/super-admin-company"
-
-const VEHICLE_TYPES: VehicleType[] = ["SEDAN", "SUV", "TRUCK", "VAN", "MOTORCYCLE", "BUS", "MINIBUS"]
-const SERVICE_TYPES = ["PASSENGER", "CARGO", "PASSENGER_CARGO"] as const
+import {
+  SERVICE_TYPES,
+  VEHICLE_TYPES,
+  canCarryCargo,
+  canCarryPassengers,
+  vehicleTypeLabel,
+} from "@/lib/vehicle-options"
 const ACTIVE_PACKAGE_STATUSES = new Set<string>([
   "CREATED",
   "ACCEPTED",
@@ -104,14 +114,6 @@ function splitDisplayModel(model?: string): { make: string; model: string } {
   return { make: parts[0], model: parts.slice(1).join(" ") }
 }
 
-function statusVariant(status?: string | null): "default" | "secondary" | "destructive" | "outline" {
-  const normalized = (status ?? "").toUpperCase()
-  if (["ACTIVE", "AVAILABLE", "OCCUPIED", "ONLINE"].includes(normalized)) return "default"
-  if (normalized === "MAINTENANCE") return "secondary"
-  if (["OUT_OF_SERVICE", "SUSPENDED", "CANCELLED"].includes(normalized)) return "destructive"
-  return "outline"
-}
-
 function metricNumber(value?: number | null): string {
   if (value == null || Number.isNaN(value)) return "—"
   return new Intl.NumberFormat().format(Math.round(value))
@@ -156,8 +158,8 @@ export default function CarManagementPage() {
 
   const selectedCar = useMemo(() => cars.find((car) => car.id === carId), [cars, carId])
   const serviceType = vehicle?.serviceType ?? selectedCar?.serviceType ?? "PASSENGER_CARGO"
-  const showBookingMetrics = serviceType !== "CARGO"
-  const showPackageMetrics = serviceType !== "PASSENGER"
+  const showBookingMetrics = canCarryPassengers(serviceType)
+  const showPackageMetrics = canCarryCargo(serviceType)
   const displayModel = [vehicle?.make, vehicle?.model].filter(Boolean).join(" ") || selectedCar?.model || "Vehicle"
   const plateNumber = vehicle?.licensePlate || selectedCar?.plateNumber || "Vehicle"
   const online = vehicle?.isOnline ?? selectedCar?.isOnline ?? false
@@ -319,14 +321,6 @@ export default function CarManagementPage() {
     }
   }
 
-  const getStatusColor = (status: string) => {
-    const normalized = status.toLowerCase()
-    if (normalized.includes("active") || normalized.includes("ongoing")) return "default"
-    if (normalized.includes("completed") || normalized.includes("done")) return "secondary"
-    if (normalized.includes("cancelled")) return "destructive"
-    return "outline"
-  }
-
   const formatDistance = (meters: number) => {
     if (meters < 1000) return `${Math.round(meters)}m`
     return `${(meters / 1000).toFixed(1)}km`
@@ -445,6 +439,7 @@ export default function CarManagementPage() {
     }
   }
 
+  // Details only. Status is changed by the fleet status buttons.
   const [settingsForm, setSettingsForm] = useState<VehicleDetailUpdate>({
     make: "",
     model: "",
@@ -452,13 +447,13 @@ export default function CarManagementPage() {
     capacity: 0,
     vehicleType: "BUS",
     serviceType: "PASSENGER_CARGO",
-    status: "AVAILABLE",
   })
   const [settingsSaving, setSettingsSaving] = useState(false)
   const [settingsError, setSettingsError] = useState<string | null>(null)
   const [statusBusy, setStatusBusy] = useState<VehicleStatus | null>(null)
+  const [editingVehicle, setEditingVehicle] = useState(false)
 
-  useEffect(() => {
+  const resetSettingsForm = useCallback(() => {
     if (vehicle) {
       setSettingsForm({
         make: vehicle.make ?? "",
@@ -467,7 +462,6 @@ export default function CarManagementPage() {
         capacity: vehicle.capacity ?? 0,
         vehicleType: vehicle.vehicleType ?? "BUS",
         serviceType: vehicle.serviceType ?? serviceType,
-        status: vehicle.status ?? "AVAILABLE",
       })
       return
     }
@@ -480,10 +474,15 @@ export default function CarManagementPage() {
         capacity: selectedCar.capacity ?? 0,
         vehicleType: selectedCar.serviceType === "CARGO" ? "TRUCK" : "BUS",
         serviceType: selectedCar.serviceType ?? "PASSENGER_CARGO",
-        status: selectedCar.currentTrip ? "OCCUPIED" : "AVAILABLE",
       })
     }
   }, [vehicle, selectedCar, serviceType])
+
+  useEffect(() => {
+    // Keep what the user typed: the vehicle refreshes in the background.
+    if (editingVehicle) return
+    resetSettingsForm()
+  }, [resetSettingsForm, editingVehicle])
 
   const handleSaveSettings = async () => {
     if (!settingsForm.make.trim() || !settingsForm.model.trim() || !settingsForm.licensePlate.trim()) {
@@ -504,9 +503,9 @@ export default function CarManagementPage() {
         capacity: settingsForm.serviceType === "CARGO" ? 0 : Math.max(0, Number(settingsForm.capacity) || 0),
         vehicleType: settingsForm.serviceType === "CARGO" ? "TRUCK" : settingsForm.vehicleType,
         serviceType: settingsForm.serviceType,
-        status: vehicle?.status ?? settingsForm.status ?? "AVAILABLE",
       })
       await Promise.all([refetchCars(), refetchVehicle()])
+      setEditingVehicle(false)
       toast({ title: "Vehicle updated", description: `${settingsForm.licensePlate} was saved.` })
     } catch (saveError) {
       setSettingsError(saveError instanceof Error ? saveError.message : "Could not save vehicle settings")
@@ -554,7 +553,8 @@ export default function CarManagementPage() {
     )
   }
 
-  const currentStatus = vehicle?.status ?? (settingsForm.status as VehicleStatus | undefined) ?? "AVAILABLE"
+  const currentStatus: VehicleStatus =
+    vehicle?.status ?? (selectedCar?.currentTrip ? "OCCUPIED" : "AVAILABLE")
 
   return (
     <div className="flex min-h-screen flex-col bg-background">
@@ -567,34 +567,22 @@ export default function CarManagementPage() {
               <ArrowLeft className="h-5 w-5" />
             </Button>
             <div>
-              <div className="flex flex-wrap items-center gap-2">
-                <h1 className="font-mono text-2xl font-bold">{plateNumber}</h1>
-                <Badge variant="outline">{humanize(serviceType)}</Badge>
-                <Badge variant={statusVariant(currentStatus)}>{humanize(currentStatus)}</Badge>
-                <Badge variant={online ? "default" : "secondary"}>{online ? "Online" : "Offline"}</Badge>
+              <div className="flex flex-wrap items-center gap-3">
+                <h1 className="flex items-center gap-2 font-mono text-2xl font-bold">
+                  <VehicleTypeIcon type={vehicle?.vehicleType} className="h-6 w-6 text-primary" />
+                  {plateNumber}
+                </h1>
+                <div className="flex items-center gap-1.5">
+                  <ServiceTypeIcon serviceType={serviceType} />
+                  <VehicleStatusIcon status={currentStatus} />
+                  <ConnectionIcon online={online} />
+                </div>
               </div>
               <p className="text-sm text-muted-foreground">
                 {displayModel} · {vehicle?.capacity ?? selectedCar?.capacity ?? 0}{" "}
                 {serviceType === "CARGO" ? "kg capacity" : "seats"}
               </p>
             </div>
-          </div>
-          <div className="flex flex-wrap items-center gap-2 md:justify-end">
-            <div className="mr-2 hidden items-center gap-2 sm:flex">
-              <div className="flex h-9 w-9 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary">
-                {initials(driver?.firstName, driver?.lastName)}
-              </div>
-              <div className="leading-tight">
-                <p className="text-sm font-medium">{currentDriverName}</p>
-                <p className="text-xs text-muted-foreground">{currentDriverPhone || "No phone number"}</p>
-              </div>
-            </div>
-            <Button variant="outline" className="rounded-full" onClick={() => setDriverDialogOpen(true)}>
-              <UserRound /> Change driver
-            </Button>
-            <Button className="rounded-full" onClick={() => setTab("settings")}>
-              <Settings /> Settings
-            </Button>
           </div>
         </div>
       </div>
@@ -607,7 +595,11 @@ export default function CarManagementPage() {
           </Alert>
         )}
 
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <div
+          className={`grid gap-3 sm:grid-cols-2 ${
+            showBookingMetrics && showPackageMetrics ? "xl:grid-cols-4" : "xl:grid-cols-3"
+          }`}
+        >
           <MetricCard
             icon={Route}
             label="Active trip"
@@ -620,29 +612,41 @@ export default function CarManagementPage() {
                 : "No trip in progress"
             }
           />
-          <MetricCard
-            icon={Ticket}
-            label="Booking"
-            value={showBookingMetrics ? (occupancyPercent == null ? "—" : `${occupancyPercent}%`) : "N/A"}
-            hint={
-              !showBookingMetrics
-                ? "Cargo-only vehicle"
-                : snapshot
+          {showBookingMetrics && (
+            <MetricCard
+              icon={Ticket}
+              label="Booking"
+              value={occupancyPercent == null ? "—" : `${occupancyPercent}%`}
+              hint={
+                snapshot
                   ? `${snapshot.capacity.occupiedSeats} / ${snapshot.capacity.totalSeats} seats occupied`
                   : "No active booking"
-            }
-          />
-          <MetricCard
-            icon={Package}
-            label="Packages in progress"
-            value={showPackageMetrics ? carInProgressPackages.length : "N/A"}
-            hint={showPackageMetrics ? `${carPackages.length} in the last 30 days` : "Passenger-only vehicle"}
-          />
+              }
+            />
+          )}
+          {showPackageMetrics && (
+            <MetricCard
+              icon={Package}
+              label="Packages in progress"
+              value={carInProgressPackages.length}
+              hint={`${carPackages.length} in the last 30 days`}
+            />
+          )}
           <MetricCard
             icon={UserRound}
             label="Current driver"
             value={currentDriverName}
             hint={currentDriverPhone || "No driver assigned"}
+            action={
+              <Button
+                size="sm"
+                variant="outline"
+                className="w-full rounded-full"
+                onClick={() => setDriverDialogOpen(true)}
+              >
+                <UserRound /> Change driver
+              </Button>
+            }
           />
         </div>
 
@@ -683,7 +687,7 @@ export default function CarManagementPage() {
                         : "This vehicle is not currently on a trip."}
                     </CardDescription>
                   </div>
-                  {activeTrip && <Badge variant={getStatusColor(activeTrip.status)}>{humanize(activeTrip.status)}</Badge>}
+                  {activeTrip && <TripStatusIcon status={activeTrip.status} />}
                 </CardHeader>
                 <CardContent>
                   {activeTrip ? (
@@ -763,7 +767,8 @@ export default function CarManagementPage() {
                 </CardContent>
               </Card>
 
-              <Card>
+              {showBookingMetrics && (
+              <Card className={showPackageMetrics ? undefined : "lg:col-span-2"}>
                 <CardHeader className="pb-3">
                   <CardTitle className="flex items-center gap-2 text-base">
                     <Ticket className="h-4 w-4" /> Booking state
@@ -771,9 +776,7 @@ export default function CarManagementPage() {
                   <CardDescription>Seat occupancy and payments for the active trip.</CardDescription>
                 </CardHeader>
                 <CardContent>
-                  {!showBookingMetrics ? (
-                    <p className="text-sm text-muted-foreground">This vehicle is configured for cargo only.</p>
-                  ) : !activeTrip ? (
+                  {!activeTrip ? (
                     <p className="text-sm text-muted-foreground">No active trip to book against.</p>
                   ) : snapshotLoading ? (
                     <div className="space-y-2">
@@ -823,8 +826,10 @@ export default function CarManagementPage() {
                   )}
                 </CardContent>
               </Card>
+              )}
 
-              <Card>
+              {showPackageMetrics && (
+              <Card className={showBookingMetrics ? undefined : "lg:col-span-2"}>
                 <CardHeader className="pb-3">
                   <CardTitle className="flex items-center gap-2 text-base">
                     <Package className="h-4 w-4" /> Package state
@@ -832,9 +837,7 @@ export default function CarManagementPage() {
                   <CardDescription>Packages carried by this vehicle over the last 30 days.</CardDescription>
                 </CardHeader>
                 <CardContent>
-                  {!showPackageMetrics ? (
-                    <p className="text-sm text-muted-foreground">This vehicle is configured for passengers only.</p>
-                  ) : packagesLoading ? (
+                  {packagesLoading ? (
                     <div className="space-y-2">
                       {[1, 2, 3].map((index) => (
                         <Skeleton key={index} className="h-10 w-full" />
@@ -880,6 +883,7 @@ export default function CarManagementPage() {
                   )}
                 </CardContent>
               </Card>
+              )}
 
               <Card className="lg:col-span-2">
                 <CardHeader className="flex flex-row items-start justify-between gap-3 pb-3">
@@ -889,7 +893,10 @@ export default function CarManagementPage() {
                     </CardTitle>
                     <CardDescription>Assignment, identification, and live connection state.</CardDescription>
                   </div>
-                  <Badge variant={statusVariant(currentStatus)}>{humanize(currentStatus)}</Badge>
+                  <div className="flex items-center gap-1.5">
+                    <VehicleStatusIcon status={currentStatus} />
+                    <ConnectionIcon online={online} />
+                  </div>
                 </CardHeader>
                 <CardContent className="grid gap-4 md:grid-cols-2">
                   <div className="rounded-lg border border-border p-4">
@@ -918,7 +925,10 @@ export default function CarManagementPage() {
                   <div className="grid grid-cols-2 gap-3 text-sm">
                     <div>
                       <p className="text-xs uppercase text-muted-foreground">Plate</p>
-                      <p className="font-mono font-medium">{plateNumber}</p>
+                      <p className="flex items-center gap-1.5 font-mono font-medium">
+                        <VehicleTypeIcon type={vehicle?.vehicleType} />
+                        {plateNumber}
+                      </p>
                     </div>
                     <div>
                       <p className="text-xs uppercase text-muted-foreground">Model</p>
@@ -937,7 +947,7 @@ export default function CarManagementPage() {
                     </div>
                     <div>
                       <p className="text-xs uppercase text-muted-foreground">Connection</p>
-                      <p className="font-medium">{online ? "Online" : "Offline"}</p>
+                      <ConnectionIcon online={online} />
                     </div>
                     <div>
                       <p className="text-xs uppercase text-muted-foreground">Company</p>
@@ -1019,7 +1029,7 @@ export default function CarManagementPage() {
                               {originName} → {finalDestName}
                             </CardTitle>
                             <div className="flex flex-wrap items-center gap-2">
-                              <Badge variant={getStatusColor(trip.status)}>{trip.status}</Badge>
+                              <TripStatusIcon status={trip.status} />
                               <p className="text-xs text-muted-foreground">{formatDate(trip.createdAt)}</p>
                               <span className="text-xs text-muted-foreground">•</span>
                               <p className="text-xs text-muted-foreground">
@@ -1330,16 +1340,21 @@ export default function CarManagementPage() {
               </Alert>
             )}
 
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2 text-base">
-                  <CarFront className="h-4 w-4" /> Vehicle details
-                </CardTitle>
-                <CardDescription>
-                  Update identification, capacity, and how this vehicle is used. The plate must stay unique.
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="grid gap-3 sm:grid-cols-2">
+            <SettingsSection
+              icon={CarFront}
+              title="Vehicle details"
+              canEdit
+              editing={editingVehicle}
+              saving={settingsSaving}
+              onEdit={() => setEditingVehicle(true)}
+              onCancel={() => {
+                resetSettingsForm()
+                setEditingVehicle(false)
+              }}
+              onSave={() => void handleSaveSettings()}
+            >
+              {editingVehicle ? (
+              <div className="grid gap-3 sm:grid-cols-2">
                 <div className="space-y-1">
                   <Label htmlFor="vehicleMake">Make</Label>
                   <Input
@@ -1373,24 +1388,25 @@ export default function CarManagementPage() {
                 </div>
                 <div className="space-y-1">
                   <Label htmlFor="vehicleType">Vehicle type</Label>
-                  <select
-                    id="vehicleType"
-                    className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+                  <Select
                     value={settingsForm.serviceType === "CARGO" ? "TRUCK" : settingsForm.vehicleType}
                     disabled={settingsForm.serviceType === "CARGO"}
-                    onChange={(event) =>
-                      setSettingsForm((form) => ({
-                        ...form,
-                        vehicleType: event.target.value as VehicleType,
-                      }))
+                    onValueChange={(value) =>
+                      setSettingsForm((form) => ({ ...form, vehicleType: value as VehicleType }))
                     }
                   >
-                    {VEHICLE_TYPES.map((type) => (
-                      <option key={type} value={type}>
-                        {humanize(type)}
-                      </option>
-                    ))}
-                  </select>
+                    <SelectTrigger id="vehicleType" className="w-full">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {VEHICLE_TYPES.map((type) => (
+                        <SelectItem key={type} value={type}>
+                          <VehicleTypeIcon type={type} />
+                          {vehicleTypeLabel(type)}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </div>
                 <div className="space-y-1">
                   <Label htmlFor="vehicleServiceType">Service type</Label>
@@ -1405,9 +1421,9 @@ export default function CarManagementPage() {
                       }))
                     }
                   >
-                    {SERVICE_TYPES.map((type) => (
-                      <option key={type} value={type}>
-                        {humanize(type)}
+                    {SERVICE_TYPES.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
                       </option>
                     ))}
                   </select>
@@ -1430,29 +1446,37 @@ export default function CarManagementPage() {
                     }
                   />
                 </div>
-                <div className="flex justify-end sm:col-span-2">
-                  <Button onClick={() => void handleSaveSettings()} disabled={settingsSaving}>
-                    {settingsSaving ? <Loader2 className="animate-spin" /> : <Check />}
-                    Save vehicle details
-                  </Button>
+              </div>
+              ) : (
+                <div className="grid gap-x-6 gap-y-1 sm:grid-cols-2">
+                  <SettingsRow icon={Wrench} label="Make" value={settingsForm.make} />
+                  <SettingsRow icon={CarFront} label="Model" value={settingsForm.model} />
+                  <SettingsRow icon={Hash} label="Plate" value={settingsForm.licensePlate} />
+                  <SettingsRow
+                    icon={Settings}
+                    label="Type"
+                    value={
+                      <span className="flex items-center gap-1.5">
+                        <VehicleTypeIcon type={settingsForm.vehicleType} />
+                        {vehicleTypeLabel(settingsForm.vehicleType)}
+                      </span>
+                    }
+                  />
+                  <SettingsRow icon={Package} label="Service" value={humanize(settingsForm.serviceType)} />
+                  <SettingsRow
+                    icon={Users}
+                    label={settingsForm.serviceType === "CARGO" ? "Capacity" : "Seats"}
+                    value={settingsForm.serviceType === "CARGO" ? "0 kg" : settingsForm.capacity}
+                  />
                 </div>
-              </CardContent>
-            </Card>
+              )}
+            </SettingsSection>
 
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2 text-base">
-                  <Wrench className="h-4 w-4" /> Fleet status
-                </CardTitle>
-                <CardDescription>
-                  Mark the vehicle available, under maintenance, or out of service. OCCUPIED is normally driven by the
-                  live trip.
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-3">
+            <SettingsSection icon={Wrench} title="Fleet status" hint="OCCUPIED follows the live trip">
+              <div className="space-y-3">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-sm text-muted-foreground">Current status</span>
-                  <Badge variant={statusVariant(currentStatus)}>{humanize(currentStatus)}</Badge>
+                  <VehicleStatusIcon status={currentStatus} />
                 </div>
                 <div className="flex flex-wrap gap-2">
                   <Button
@@ -1480,13 +1504,8 @@ export default function CarManagementPage() {
                     Out of service
                   </Button>
                 </div>
-                {currentStatus === "OCCUPIED" && (
-                  <p className="flex items-center gap-2 text-xs text-muted-foreground">
-                    <Activity className="h-3.5 w-3.5" /> OCCUPIED is set automatically while a trip is active.
-                  </p>
-                )}
-              </CardContent>
-            </Card>
+              </div>
+            </SettingsSection>
 
           </TabsContent>
         </Tabs>
@@ -1782,23 +1801,29 @@ function MetricCard({
   label,
   value,
   hint,
+  action,
 }: {
   icon: typeof CarFront
   label: string
   value: string | number
   hint?: string
+  /** Optional button shown under the value. */
+  action?: ReactNode
 }) {
   return (
     <Card>
-      <CardContent className="flex items-start justify-between gap-3 py-4">
-        <div className="min-w-0">
-          <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{label}</p>
-          <p className="mt-1 truncate text-xl font-semibold">{value}</p>
-          {hint ? <p className="mt-1 truncate text-xs text-muted-foreground">{hint}</p> : null}
+      <CardContent className="space-y-3 py-4">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{label}</p>
+            <p className="mt-1 truncate text-xl font-semibold">{value}</p>
+            {hint ? <p className="mt-1 truncate text-xs text-muted-foreground">{hint}</p> : null}
+          </div>
+          <div className="rounded-lg bg-primary/10 p-2 text-primary">
+            <Icon className="h-4 w-4" />
+          </div>
         </div>
-        <div className="rounded-lg bg-primary/10 p-2 text-primary">
-          <Icon className="h-4 w-4" />
-        </div>
+        {action}
       </CardContent>
     </Card>
   )

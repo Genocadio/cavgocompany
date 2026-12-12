@@ -20,7 +20,7 @@ export interface CompanyStaff {
   phone?: string
   status?: CompanyUserStatus
   role?: CompanyRole | null
-  vehicle?: { id: number; licensePlate?: string } | null
+  vehicle?: { id: number; licensePlate?: string; vehicleType?: string } | null
 }
 
 export interface CompanyRequest {

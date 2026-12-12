@@ -14,6 +14,7 @@ const COMPANY_CARS_QUERY = `#graphql
         companyId
         capacity
         serviceType
+        vehicleType
         currentLocation {
           bearing
           location {
@@ -95,6 +96,7 @@ type ApiCar = {
   model?: string
   capacity?: number
   serviceType?: Car["serviceType"]
+  vehicleType?: Car["vehicleType"]
   isOnline?: boolean
   status?: string
   currentDriver?: ApiDriver | null
@@ -194,6 +196,7 @@ export function useCompanyCars({ companyId, limit = 50, offset = 0 }: UseCompany
         id: item?.id?.toString() ?? "unknown",
         plateNumber: item?.plate ?? "N/A",
         model: item?.model,
+        vehicleType: item?.vehicleType,
         serviceType: item?.serviceType ?? "PASSENGER_CARGO",
         capacity: item?.capacity,
         isOnline: item?.isOnline === true,

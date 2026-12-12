@@ -12,6 +12,8 @@ import { useTripSnapshot } from "@/hooks/use-trip-snapshot"
 import { useTripSubscription, type TripSubscriptionData } from "@/hooks/use-trip-subscription"
 import { useTripsByCar } from "@/hooks/use-trips-by-car"
 import { SkeletonBookingSummary, SkeletonTripHistoryList } from "@/components/ui/skeleton-card"
+import { VehicleTypeIcon } from "@/components/vehicle-type-icon"
+import { TripStatusIcon } from "@/components/state-icons"
 import { useMemo, useState } from "react"
 
 export default function TripDetailsDialog({
@@ -200,15 +202,6 @@ export default function TripDetailsDialog({
     }
   }
 
-  // Get trip status badge color
-  const getStatusColor = (status: string) => {
-    const normalized = status.toLowerCase()
-    if (normalized.includes('active') || normalized.includes('ongoing')) return 'default'
-    if (normalized.includes('completed') || normalized.includes('done')) return 'secondary'
-    if (normalized.includes('cancelled')) return 'destructive'
-    return 'outline'
-  }
-
   // Helper to format time ago
   const formatTimeAgo = (isoTimestamp?: string | null) => {
     if (!isoTimestamp) return null
@@ -390,6 +383,7 @@ export default function TripDetailsDialog({
               </Button>
             )}
             <Navigation className="w-5 h-5 text-emerald-500" />
+            <VehicleTypeIcon type={car.vehicleType} />
             {view === 'current' ? `Trip Details - ${car.plateNumber}` : `Trip History - ${car.plateNumber}`}
           </DialogTitle>
         </DialogHeader>
@@ -687,9 +681,7 @@ export default function TripDetailsDialog({
                               {originName} → {destName}
                             </p>
                             <div className="flex items-center gap-2 flex-wrap">
-                              <Badge variant={getStatusColor(trip.status)} className="text-xs">
-                                {trip.status}
-                              </Badge>
+                              <TripStatusIcon status={trip.status} />
                               <p className="text-xs text-muted-foreground">
                                 {formatDate(trip.createdAt)}
                               </p>
