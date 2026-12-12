@@ -227,7 +227,8 @@ export function useCompanyCars({ companyId, limit = 50, offset = 0 }: UseCompany
     const endpoint = getGraphqlEndpoint()
 
     setIsLoading(true)
-    setError(null)
+    // Keep the old error while this attempt runs, and clear it only on success.
+    // A slow retry must not flicker back to the loading skeletons.
 
     try {
       const response = await authenticatedFetch(endpoint, {
@@ -256,8 +257,16 @@ export function useCompanyCars({ companyId, limit = 50, offset = 0 }: UseCompany
       const apiCars: ApiCar[] = json?.data?.carsByCompany?.items ?? []
       const mappedCars = mapApiCarsToCars(apiCars)
       setCars(mappedCars)
+      setError(null)
     } catch (err) {
-      const message = err instanceof Error ? err.message : "Unexpected error fetching cars"
+      // A network failure arrives as a bare TypeError ("Failed to fetch").
+      // Show a sentence a user can act on instead of that raw text.
+      const isNetworkFault = err instanceof TypeError
+      const message = isNetworkFault
+        ? "Could not reach Cavgo. Check your connection and try again."
+        : err instanceof Error
+          ? err.message
+          : "Unexpected error fetching cars"
       setError(message)
       setCars([])
     } finally {

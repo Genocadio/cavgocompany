@@ -1,7 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useState, useRef } from "react"
-import { authenticatedFetch } from "@/lib/auth-client"
+import { authenticatedFetch, SLOW_REQUEST_TIMEOUT_MS } from "@/lib/auth-client"
 import type { TripResponse } from "@/types"
 
 interface UseTripDetailsOptions {
@@ -56,9 +56,13 @@ export function useTripDetails({
     setNotFound(false)
 
     try {
-      const response = await authenticatedFetch(endpoint, {
-        method: "GET",
-      })
+      // Rendering a route is slow, so this call gets a longer limit than an
+      // ordinary API call.
+      const response = await authenticatedFetch(
+        endpoint,
+        { method: "GET" },
+        { timeoutMs: SLOW_REQUEST_TIMEOUT_MS },
+      )
 
       if (!response.ok) {
         if (response.status === 404) {

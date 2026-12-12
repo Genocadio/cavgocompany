@@ -4,7 +4,6 @@ import { useCallback, useEffect, useMemo, useState } from "react"
 import { useParams, useRouter } from "next/navigation"
 import {
   Activity,
-  ArrowLeft,
   CarFront,
   Check,
   ChevronRight,
@@ -417,7 +416,7 @@ export default function CompanyOverviewPage() {
 
   return (
     <main className="min-h-screen bg-background">
-      <AppHeader showViewSwitcher={false} backHref="/" />
+      <AppHeader showViewSwitcher={false} />
       <div className="mx-auto max-w-5xl space-y-5 p-4 pb-16 sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>

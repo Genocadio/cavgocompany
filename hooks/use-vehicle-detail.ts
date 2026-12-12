@@ -1,7 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useState } from "react"
-import { authenticatedFetch, getGatewayBaseUrl } from "@/lib/auth-client"
+import { authenticatedFetch, getGatewayBaseUrl, RequestTimeoutError } from "@/lib/auth-client"
 import type { VehicleServiceType } from "@/lib/data"
 
 export type VehicleStatus = "AVAILABLE" | "OCCUPIED" | "MAINTENANCE" | "OUT_OF_SERVICE"
@@ -99,7 +99,9 @@ async function vehicleApi<T>(path: string, init?: RequestInit): Promise<T> {
         ...init?.headers,
       },
     })
-  } catch {
+  } catch (error) {
+    // Keep the clear timeout message instead of calling it a connection fault.
+    if (error instanceof RequestTimeoutError) throw error
     throw new Error("Could not reach Cavgo. Check your connection and try again.")
   }
 

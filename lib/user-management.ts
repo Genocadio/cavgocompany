@@ -1,6 +1,6 @@
 "use client"
 
-import { authenticatedFetch, getGatewayBaseUrl } from "@/lib/auth-client"
+import { authenticatedFetch, getGatewayBaseUrl, RequestTimeoutError } from "@/lib/auth-client"
 
 /** Company membership roles (SUPER_ADMIN is a global role, never a membership). */
 export type CompanyRole =
@@ -129,7 +129,9 @@ export async function managementApi<T>(path: string, init?: RequestInit): Promis
       ...init,
       headers: { "Content-Type": "application/json", ...init?.headers },
     })
-  } catch {
+  } catch (error) {
+    // Keep the clear timeout message instead of calling it a connection fault.
+    if (error instanceof RequestTimeoutError) throw error
     throw new Error("Could not reach Cavgo. Check your connection and try again.")
   }
 

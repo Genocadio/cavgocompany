@@ -110,7 +110,7 @@ export default function SuperAdminsPage() {
 
   return (
     <main className="min-h-screen bg-background">
-      <AppHeader showViewSwitcher={false} backHref="/" />
+      <AppHeader showViewSwitcher={false} />
 
       <div className="mx-auto max-w-3xl space-y-5 p-4 pb-16 sm:p-6">
         <div>

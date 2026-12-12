@@ -79,8 +79,6 @@ export default function CompanyFleetPage() {
     <CompanyDashboard
       companyId={company.id}
       companyName={company.companyName}
-      showCompanySwitcher
-      backHref={`/company/${company.id}`}
     />
   )
 }

@@ -2,8 +2,8 @@
 
 import { useState, useEffect } from "react"
 import Image from "next/image"
-import { useRouter } from "next/navigation"
-import { LayoutDashboard, MapIcon, Clock3, Moon, Sun, Monitor, Package, UserCog, ArrowLeft, Building2, RotateCcw, UserRound, ShieldCheck } from "lucide-react"
+import { useRouter, usePathname } from "next/navigation"
+import { LayoutDashboard, MapIcon, Clock3, Moon, Sun, Monitor, Package, UserCog, Building2, RotateCcw, UserRound, ShieldCheck } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { useAuth } from "@/context/auth-context"
@@ -28,13 +28,12 @@ interface AppHeaderProps {
   showViewSwitcher?: boolean
   /** Optional title shown next to logo (e.g. company name). */
   title?: string
-  /** Optional back link (renders a back button before logo). */
-  backHref?: string
 }
 
-export default function AppHeader({ activeTab = "management", onToggleView, showViewSwitcher = true, title, backHref }: AppHeaderProps) {
+export default function AppHeader({ activeTab = "management", onToggleView, showViewSwitcher = true, title }: AppHeaderProps) {
   const { user, logout, isSuperAdmin } = useAuth()
   const router = useRouter()
+  const pathname = usePathname()
   const [currentTime, setCurrentTime] = useState("")
   const { theme, setTheme } = useTheme()
   const [mounted, setMounted] = useState(false)
@@ -83,16 +82,15 @@ export default function AppHeader({ activeTab = "management", onToggleView, show
   return (
     <header className="sticky top-0 z-10 flex h-14 items-center gap-3 border-b border-border bg-card/80 px-3 backdrop-blur-xl sm:px-5">
       <div className="flex items-center gap-2 min-w-0">
-        {backHref && (
-          <button
-            onClick={() => router.push(backHref)}
-            className="p-2 -ml-2 rounded-md hover:bg-muted transition-colors"
-            aria-label="Back"
-          >
-            <ArrowLeft className="w-4 h-4" />
-          </button>
-        )}
-        <button onClick={() => router.push("/")} className="w-8 h-8 flex items-center justify-center overflow-hidden" aria-label="Home">
+        {/* The logo is the way home. It only acts when we are not on home already. */}
+        <button
+          onClick={() => {
+            if (pathname !== "/") router.push("/")
+          }}
+          className="w-8 h-8 flex items-center justify-center overflow-hidden rounded-md transition-opacity hover:opacity-80"
+          aria-label="Cavgo home"
+          title="Home"
+        >
           <Image src="/logo.webp" alt="Cavgo" width={32} height={32} priority />
         </button>
         {title && <span className="text-sm font-medium truncate max-w-[200px] sm:max-w-xs">{title}</span>}

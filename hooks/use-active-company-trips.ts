@@ -35,6 +35,9 @@ const ACTIVE_COMPANY_TRIPS_SUBSCRIPTION = `#graphql
   }
 `
 
+/** After this many tries we stop and ask for a reload. */
+const MAX_RECONNECT_ATTEMPTS = 10
+
 interface UseActiveCompanyTripsResult {
   /** All active trips for the company, pushed by the backend on every change. */
   trips: TripSubscriptionData[]
@@ -90,14 +93,57 @@ export function useActiveCompanyTrips(companyId?: string | number | null): UseAc
     let disposed = false
     shouldReconnectRef.current = true
 
+    /** Send only on an open socket. A closing socket must not throw. */
+    const send = (socket: WebSocket, payload: Record<string, unknown>) => {
+      if (socket.readyState !== WebSocket.OPEN) return
+      try {
+        socket.send(JSON.stringify(payload))
+      } catch (err) {
+        console.warn("[ActiveCompanyTrips] Could not send to the live socket:", err)
+      }
+    }
+
+    const scheduleReconnect = () => {
+      if (disposed || !shouldReconnectRef.current) return
+      if (reconnectAttemptsRef.current >= MAX_RECONNECT_ATTEMPTS) {
+        setError("Live updates stopped. Reload the page to try again.")
+        return
+      }
+      if (reconnectTimerRef.current) clearTimeout(reconnectTimerRef.current)
+      const delay = Math.min(1000 * 2 ** reconnectAttemptsRef.current, 30000)
+      reconnectAttemptsRef.current += 1
+      reconnectTimerRef.current = setTimeout(() => {
+        reconnectTimerRef.current = null
+        connect()
+      }, delay)
+    }
+
     const connect = () => {
-      if (disposed) return
+      if (disposed || !shouldReconnectRef.current) return
+
+      // Never open a second socket over a live or pending one.
+      const existing = wsRef.current
+      if (
+        existing &&
+        (existing.readyState === WebSocket.CONNECTING || existing.readyState === WebSocket.OPEN)
+      ) {
+        return
+      }
+
       const graphqlUrl = getGraphqlEndpoint()
       const wsUrl = graphqlUrl.replace(/^http/, "ws")
 
       // The backend uses graphql-transport-ws. Negotiating the subprotocol
       // explicitly avoids 4406 "subprotocol not acceptable" closes at gateways.
-      const ws = new WebSocket(wsUrl, "graphql-transport-ws")
+      let ws: WebSocket
+      try {
+        ws = new WebSocket(wsUrl, "graphql-transport-ws")
+      } catch (err) {
+        console.warn("[ActiveCompanyTrips] Could not open the live socket:", err)
+        setIsConnected(false)
+        scheduleReconnect()
+        return
+      }
       wsRef.current = ws
 
       ws.onopen = () => {
@@ -108,7 +154,7 @@ export function useActiveCompanyTrips(companyId?: string | number | null): UseAc
         const token = getAccessToken()
         const init: Record<string, unknown> = { type: "connection_init", payload: {} }
         if (token) (init.payload as Record<string, string>).Authorization = `Bearer ${token}`
-        ws.send(JSON.stringify(init))
+        send(ws, init)
       }
 
       ws.onmessage = (event) => {
@@ -118,14 +164,14 @@ export function useActiveCompanyTrips(companyId?: string | number | null): UseAc
 
           switch (message.type) {
             case "connection_ack":
-              ws.send(JSON.stringify({
+              send(ws, {
                 id: `active-company-trips-${companyId}`,
                 type: "subscribe",
                 payload: {
                   query: ACTIVE_COMPANY_TRIPS_SUBSCRIPTION,
                   variables: { companyId: String(companyId) },
                 },
-              }))
+              })
               break
 
             case "next":
@@ -142,13 +188,13 @@ export function useActiveCompanyTrips(companyId?: string | number | null): UseAc
             // graphql-transport-ws keepalive: answer server pings, and ignore
             // server pongs. Without this, idle proxies can drop the socket.
             case "ping":
-              ws.send(JSON.stringify({ type: "pong", payload: message.payload ?? {} }))
+              send(ws, { type: "pong", payload: message.payload ?? {} })
               break
             case "pong":
               break
 
             case "error":
-              console.error("[ActiveCompanyTrips] subscription error:", message.payload)
+              console.warn("[ActiveCompanyTrips] subscription error:", message.payload)
               setError(message.payload?.message || "Subscription error")
               break
 
@@ -159,28 +205,34 @@ export function useActiveCompanyTrips(companyId?: string | number | null): UseAc
               break
           }
         } catch (err) {
-          console.error("[ActiveCompanyTrips] failed to parse message:", err)
+          console.warn("[ActiveCompanyTrips] Ignored a message we could not parse:", err)
         }
       }
 
-      ws.onerror = (event) => {
+      ws.onerror = () => {
+        // The browser gives no detail in this event. `onclose` always follows
+        // and drives the retry, so only the state changes here. This stops the
+        // empty `{}` event from filling the console with errors.
         if (disposed) return
-        console.error("[ActiveCompanyTrips] WebSocket error:", event)
         setIsConnected(false)
       }
 
       ws.onclose = (event) => {
         if (disposed) return
         setIsConnected(false)
-        wsRef.current = null
+        if (wsRef.current === ws) wsRef.current = null
+
+        // 1000 is a normal close, usually our own unmount.
+        if (event.code === 1000) return
+
+        // A rejected subprotocol does not fix itself. Stop and tell the user.
         if (event.code === 4406) {
-          console.warn("[ActiveCompanyTrips] subprotocol rejected (4406)")
+          console.warn("[ActiveCompanyTrips] Server rejected the live protocol (4406).")
+          setError("Live updates are not supported by the server.")
+          return
         }
-        if (shouldReconnectRef.current && event.code !== 1000 && reconnectAttemptsRef.current < 10) {
-          const delay = Math.min(1000 * 2 ** reconnectAttemptsRef.current, 30000)
-          reconnectAttemptsRef.current += 1
-          reconnectTimerRef.current = setTimeout(connect, delay)
-        }
+
+        scheduleReconnect()
       }
     }
 
@@ -199,6 +251,7 @@ export function useActiveCompanyTrips(companyId?: string | number | null): UseAc
           /* ignore */
         }
       }
+      reconnectAttemptsRef.current = 0
       try {
         ws?.close(1000, "unmount")
       } catch {

@@ -48,6 +48,50 @@ export interface CompanyMembership {
   status?: string
 }
 
+/** Default limit for an ordinary API call. */
+const DEFAULT_REQUEST_TIMEOUT_MS = 30_000
+/** Longer limit for slow calls such as a rendered trip route. */
+export const SLOW_REQUEST_TIMEOUT_MS = 90_000
+
+/** Thrown when the server does not answer before the limit. */
+export class RequestTimeoutError extends Error {
+  constructor(message = "Cavgo did not answer in time. Check your connection and try again.") {
+    super(message)
+    this.name = "RequestTimeoutError"
+  }
+}
+
+/**
+ * Adds a hard limit to a fetch. A caller signal is still honoured, and the
+ * timer is always cleared so a completed request leaves nothing behind.
+ */
+async function fetchWithTimeout(
+  input: RequestInfo | URL,
+  init: RequestInit = {},
+  timeoutMs = DEFAULT_REQUEST_TIMEOUT_MS,
+): Promise<Response> {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), timeoutMs)
+  const callerSignal = init.signal
+  const forwardAbort = () => controller.abort()
+  if (callerSignal) {
+    if (callerSignal.aborted) controller.abort()
+    else callerSignal.addEventListener("abort", forwardAbort)
+  }
+
+  try {
+    return await fetch(input, { ...init, signal: controller.signal })
+  } catch (error) {
+    if (controller.signal.aborted && !callerSignal?.aborted) {
+      throw new RequestTimeoutError()
+    }
+    throw error
+  } finally {
+    clearTimeout(timer)
+    callerSignal?.removeEventListener("abort", forwardAbort)
+  }
+}
+
 const ACCESS_TOKEN_KEY = "authToken"
 const REFRESH_TOKEN_KEY = "refreshToken"
 const TOKEN_EXPIRY_KEY = "authExpiresAt"
@@ -329,11 +373,16 @@ export async function refreshNexxauthSession(): Promise<string | null> {
     const { baseUrl, clientId } = nexxAuthConfig()
     let response: Response
     try {
-      response = await fetch(`${baseUrl}/auth/refresh`, {
-        method: "POST",
-        headers: nexxAuthHeaders(clientId),
-        body: JSON.stringify({ refreshToken }),
-      })
+      // A hung refresh would hang every retried API call, so it is bounded too.
+      response = await fetchWithTimeout(
+        `${baseUrl}/auth/refresh`,
+        {
+          method: "POST",
+          headers: nexxAuthHeaders(clientId),
+          body: JSON.stringify({ refreshToken }),
+        },
+        15_000,
+      )
     } catch {
       throw new Error("Could not reach Cavgo to refresh your session.")
     }
@@ -383,13 +432,19 @@ export async function logoutFromNexxauth(): Promise<void> {
   }
 }
 
-export async function authenticatedFetch(input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> {
+export async function authenticatedFetch(
+  input: RequestInfo | URL,
+  init: RequestInit = {},
+  options: { timeoutMs?: number } = {},
+): Promise<Response> {
   if (isDemoMode()) return demoFetch(input, init)
+
+  const timeoutMs = options.timeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS
 
   const run = (token: string | null) => {
     const headers = new Headers(init.headers)
     if (token) headers.set("Authorization", `Bearer ${token}`)
-    return fetch(input, { ...init, headers })
+    return fetchWithTimeout(input, { ...init, headers }, timeoutMs)
   }
 
   const response = await run(getAccessToken())

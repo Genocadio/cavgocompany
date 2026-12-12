@@ -165,16 +165,24 @@ export function useTripSubscription({
     cleanup()
     isConnectingRef.current = true
 
+    /** Send only on an open socket. A closing socket must not throw. */
+    const send = (socket: WebSocket, payload: Record<string, unknown>) => {
+      if (socket.readyState !== WebSocket.OPEN) return
+      try {
+        socket.send(JSON.stringify(payload))
+      } catch (err) {
+        console.warn("[TripSubscription] Could not send to the live socket:", err)
+      }
+    }
+
     try {
       // Negotiate the subprotocol the graphql-ws server expects; a bare socket
       // is closed with 4406 by gateways that require it.
       const ws = new WebSocket(wsUrl, "graphql-transport-ws")
-      console.log("[TripSubscription] Attempting WebSocket connection to:", wsUrl)
       wsRef.current = ws
       shouldReconnectRef.current = true
 
       ws.onopen = () => {
-        console.log("[TripSubscription] WebSocket connected")
         isConnectingRef.current = false
         setIsConnected(true)
         setError(null)
@@ -190,119 +198,111 @@ export function useTripSubscription({
           initMessage.payload.Authorization = `Bearer ${token}`
         }
         
-        console.log("[TripSubscription] Sending connection_init:", initMessage)
-        ws.send(JSON.stringify(initMessage))
+        send(ws, initMessage)
       }
 
       ws.onmessage = (event) => {
         try {
           const message = JSON.parse(event.data)
-          console.log("[TripSubscription] Received message:", message.type)
 
           switch (message.type) {
             case "connection_ack":
-              console.log("[TripSubscription] Connection acknowledged, starting subscription")
-              ws.send(
-                JSON.stringify({
-                  id: `trip-${tripId}`,
-                  type: "subscribe",
-                  payload: {
-                    query: TRIP_SUBSCRIPTION,
-                    variables: { tripId: String(tripId) },
-                  },
-                })
-              )
+              send(ws, {
+                id: `trip-${tripId}`,
+                type: "subscribe",
+                payload: {
+                  query: TRIP_SUBSCRIPTION,
+                  variables: { tripId: String(tripId) },
+                },
+              })
               break
 
             case "next":
-              if (message.payload?.data?.trip) {
-                const tripData = message.payload.data.trip as TripSubscriptionData
-                console.log("[TripSubscription] Received update via next", tripData)
-                setData(tripData)
-                onUpdateRef.current?.(tripData)
-              }
-              break
-
             case "data":
               if (message.payload?.data?.trip) {
                 const tripData = message.payload.data.trip as TripSubscriptionData
-                console.log("[TripSubscription] Received update via data", tripData)
                 setData(tripData)
                 onUpdateRef.current?.(tripData)
               }
               break
 
-            case "error":
-              console.error("[TripSubscription] Subscription error:", message.payload)
+            case "error": {
+              console.warn("[TripSubscription] Subscription error:", message.payload)
               const err = new Error(message.payload?.message || "Subscription error")
               setError(err.message)
               onErrorRef.current?.(err)
               break
+            }
 
             case "complete":
-              console.log("[TripSubscription] Subscription completed")
               break
 
             // graphql-transport-ws keepalive
             case "ping":
-              ws.send(JSON.stringify({ type: "pong", payload: message.payload ?? {} }))
+              send(ws, { type: "pong", payload: message.payload ?? {} })
               break
             case "pong":
               break
 
             default:
-              console.log("[TripSubscription] Unknown message type:", message.type)
+              break
           }
         } catch (err) {
-          console.error("[TripSubscription] Failed to parse message:", err)
+          console.warn("[TripSubscription] Ignored a message we could not parse:", err)
         }
       }
 
-      ws.onerror = (event) => {
-        console.error("[TripSubscription] WebSocket error:", event)
+      ws.onerror = () => {
+        // The browser gives no detail in this event. `onclose` always follows
+        // and drives the retry, so only the state changes here. This stops the
+        // empty `{}` event from filling the console with errors.
         isConnectingRef.current = false
-        const err = new Error("WebSocket connection error")
-        setError(err.message)
         setIsConnected(false)
-        onErrorRef.current?.(err)
       }
 
       ws.onclose = (event) => {
-        console.log("[TripSubscription] WebSocket closed:", event.code, event.reason)
-        
-        if (event.code === 4406) {
-          console.warn("[TripSubscription] Error 4406: Subprotocol not acceptable.")
-        } else if (event.code === 1006) {
-          console.warn("[TripSubscription] Error 1006: Abnormal closure without close frame")
-        }
-        
         isConnectingRef.current = false
         setIsConnected(false)
-        wsRef.current = null
+        if (wsRef.current === ws) wsRef.current = null
+
+        // 1000 is a normal close, usually our own cleanup.
+        if (event.code === 1000) return
+
+        if (event.code === 4406) {
+          console.warn("[TripSubscription] Server rejected the live protocol (4406).")
+          const err = new Error("Live updates are not supported by the server.")
+          setError(err.message)
+          onErrorRef.current?.(err)
+          return
+        }
 
         // Attempt reconnection with exponential backoff
         if (
           shouldReconnectRef.current &&
-          event.code !== 1000 &&
           enabled &&
           tripId &&
           reconnectAttemptsRef.current < maxReconnectAttempts
         ) {
           reconnectAttemptsRef.current++
           const delay = Math.min(1000 * Math.pow(2, reconnectAttemptsRef.current), 30000)
-          console.log(
-            `[TripSubscription] Reconnecting in ${delay}ms (attempt ${reconnectAttemptsRef.current})`
-          )
           reconnectTimeoutRef.current = setTimeout(() => {
             // Trigger reconnection by updating state
             if (shouldReconnectRef.current && enabled && tripId) {
               setReconnectTrigger(prev => prev + 1)
             }
           }, delay)
+          return
+        }
+
+        // No more retries: tell the page once, so the user is not left guessing.
+        if (shouldReconnectRef.current && enabled && tripId) {
+          const err = new Error("Live trip updates stopped. Reload the page to try again.")
+          setError(err.message)
+          onErrorRef.current?.(err)
         }
       }
     } catch (err) {
-      console.error("[TripSubscription] Failed to create WebSocket:", err)
+      console.warn("[TripSubscription] Could not open the live socket:", err)
       isConnectingRef.current = false
       const error = err instanceof Error ? err : new Error("Failed to create WebSocket")
       setError(error.message)
