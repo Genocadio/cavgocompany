@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
+import { goBack } from "@/lib/navigation"
 import { Check, Loader2, Search, ShieldCheck, X } from "lucide-react"
 import AppHeader from "@/components/app-header"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
@@ -100,7 +101,7 @@ export default function SuperAdminsPage() {
             <AlertTitle>Super admin access required</AlertTitle>
             <AlertDescription>Only super admins can manage this page.</AlertDescription>
           </Alert>
-          <Button className="mt-4 rounded-full" variant="outline" onClick={() => router.push("/")}>
+          <Button className="mt-4 rounded-full" variant="outline" onClick={() => goBack(router)}>
             Back to companies
           </Button>
         </div>

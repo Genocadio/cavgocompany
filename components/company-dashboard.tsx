@@ -86,6 +86,14 @@ export default function CompanyDashboard({
     }
     return counts
   }, [packageActivity])
+  const packageCountsByTripId = useMemo(() => {
+    const counts: Record<string, number> = {}
+    for (const group of packageActivity.groups) {
+      if (!group.tripId) continue
+      counts[group.tripId] = (counts[group.tripId] ?? 0) + group.packageCount
+    }
+    return counts
+  }, [packageActivity])
 
   const [tripOverrides, setTripOverrides] = useState<Map<string, TripViewOverride>>(new Map())
   const carsView = useMemo(
@@ -246,6 +254,7 @@ export default function CompanyDashboard({
                 <CarManagement
                   cars={carsView}
                   packageCountsByCarId={packageCountsByCarId}
+                  packageCountsByTripId={packageCountsByTripId}
                   onAddVehicle={canAddVehicle ? () => setAddVehicleOpen(true) : undefined}
                   onSelectCar={(car) => setSelectedCar(car)}
                   onViewOnMap={handleViewOnMap}

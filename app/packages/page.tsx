@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
+import { goBack, goHome } from "@/lib/navigation"
 import { AlertCircle, ArrowLeft, Filter, Package, X } from "lucide-react"
 import AppHeader from "@/components/app-header"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
@@ -190,8 +191,8 @@ export default function CompanyPackagesPage() {
               : "Your account is signed in, but it does not have an active Cavgo company membership. Ask your company administrator to add or approve your account."}
           </p>
           {user.isSuperAdmin ? (
-            <Button onClick={() => router.push("/")}>
-              <ArrowLeft className="mr-2 h-4 w-4" /> Back to companies
+            <Button onClick={() => goHome(router)}>
+              <ArrowLeft className="mr-2 h-4 w-4" /> Choose a company
             </Button>
           ) : (
             <Button onClick={() => void logout()}>Sign out</Button>
@@ -227,7 +228,7 @@ export default function CompanyPackagesPage() {
       <AppHeader showViewSwitcher={false} />
       <div className="mx-auto max-w-5xl space-y-5 p-4 pb-16 sm:p-6">
         <div className="flex flex-wrap items-center gap-3">
-          <Button variant="outline" size="icon" className="rounded-full" aria-label="Back" onClick={() => router.push(backHref)}>
+          <Button variant="outline" size="icon" className="rounded-full" aria-label="Back" title="Back" onClick={() => goBack(router, backHref)}>
             <ArrowLeft />
           </Button>
           <div className="min-w-0 flex-1">

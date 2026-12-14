@@ -2,13 +2,15 @@
 
 import { useState, useEffect } from "react"
 import Image from "next/image"
-import { useRouter, usePathname } from "next/navigation"
-import { LayoutDashboard, MapIcon, Clock3, Moon, Sun, Monitor, Package, UserCog, Building2, RotateCcw, UserRound, ShieldCheck } from "lucide-react"
+import { useRouter } from "next/navigation"
+import { LayoutDashboard, MapIcon, Clock3, Moon, Sun, Monitor, Package, UserCog, RotateCcw, UserRound, ShieldCheck } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { useAuth } from "@/context/auth-context"
 import { useTheme } from "next-themes"
 import { isDemoMode } from "@/lib/demo/mode"
+import { HOME_HREF, goHome } from "@/lib/navigation"
+import { getSelectedCompanyId } from "@/lib/super-admin-company"
 import { demoSwitchAccount } from "@/lib/demo/session"
 import { resetDemoStore } from "@/lib/demo/store"
 import { saveNexxauthSession } from "@/lib/auth-client"
@@ -33,7 +35,6 @@ interface AppHeaderProps {
 export default function AppHeader({ activeTab = "management", onToggleView, showViewSwitcher = true, title }: AppHeaderProps) {
   const { user, logout, isSuperAdmin } = useAuth()
   const router = useRouter()
-  const pathname = usePathname()
   const [currentTime, setCurrentTime] = useState("")
   const { theme, setTheme } = useTheme()
   const [mounted, setMounted] = useState(false)
@@ -71,22 +72,32 @@ export default function AppHeader({ activeTab = "management", onToggleView, show
   const switchDemoAccount = (role: "SUPER_ADMIN" | "COMPANY_ADMIN") => {
     const response = demoSwitchAccount(role)
     saveNexxauthSession(response)
-    window.location.assign("/")
+    // A role change needs a full reload, and home shows the new role's page.
+    window.location.assign(HOME_HREF)
   }
 
   const resetDemo = () => {
     resetDemoStore()
-    window.location.assign("/")
+    window.location.assign(HOME_HREF)
   }
+
+  // The Users item is a shortcut to one company's users. It needs a company,
+  // and only a company admin may manage that company's users.
+  const selectedCompanyId = getSelectedCompanyId()
+  const usersHref = isSuperAdmin
+    ? selectedCompanyId
+      ? `/company/${selectedCompanyId}?tab=users`
+      : null
+    : user?.companyUserRole?.toUpperCase() === "ADMIN" && user.companyId != null
+      ? `/company/${user.companyId}?tab=users`
+      : null
 
   return (
     <header className="sticky top-0 z-10 flex h-14 items-center gap-3 border-b border-border bg-card/80 px-3 backdrop-blur-xl sm:px-5">
       <div className="flex items-center gap-2 min-w-0">
-        {/* The logo is the way home. It only acts when we are not on home already. */}
+        {/* The logo is the only way home. It does nothing when already home. */}
         <button
-          onClick={() => {
-            if (pathname !== "/") router.push("/")
-          }}
+          onClick={() => goHome(router)}
           className="w-8 h-8 flex items-center justify-center overflow-hidden rounded-md transition-opacity hover:opacity-80"
           aria-label="Cavgo home"
           title="Home"
@@ -196,30 +207,17 @@ export default function AppHeader({ activeTab = "management", onToggleView, show
                 </DropdownMenuItem>
               </>
             )}
-            {(user?.companyUserRole?.toUpperCase() === "ADMIN" && user.companyId != null) || isSuperAdmin ? (
-              <DropdownMenuItem
-                onClick={() =>
-                  router.push(
-                    isSuperAdmin ? "/admin" : `/company/${user?.companyId}?tab=users`,
-                  )
-                }
-                className="cursor-pointer"
-              >
+            {usersHref ? (
+              <DropdownMenuItem onClick={() => router.push(usersHref)} className="cursor-pointer">
                 <UserCog className="w-4 h-4 mr-2" />
                 Users
               </DropdownMenuItem>
             ) : null}
             {isSuperAdmin && (
-              <>
-                <DropdownMenuItem onClick={() => router.push("/")} className="cursor-pointer">
-                  <Building2 className="w-4 h-4 mr-2" />
-                  Companies
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => router.push("/admins")} className="cursor-pointer">
-                  <ShieldCheck className="w-4 h-4 mr-2" />
-                  Super admins
-                </DropdownMenuItem>
-              </>
+              <DropdownMenuItem onClick={() => router.push("/admins")} className="cursor-pointer">
+                <ShieldCheck className="w-4 h-4 mr-2" />
+                Super admins
+              </DropdownMenuItem>
             )}
             {(user?.companyId != null || isSuperAdmin) && (
               <DropdownMenuItem onClick={() => router.push("/packages")} className="cursor-pointer">

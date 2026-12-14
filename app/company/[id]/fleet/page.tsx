@@ -1,6 +1,7 @@
 "use client"
 
 import { useParams, useRouter } from "next/navigation"
+import { goBack } from "@/lib/navigation"
 import { useEffect } from "react"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
@@ -51,7 +52,7 @@ export default function CompanyFleetPage() {
             <AlertTitle>Access denied</AlertTitle>
             <AlertDescription>Only super administrators can open this company fleet.</AlertDescription>
           </Alert>
-          <Button className="mt-4" variant="outline" onClick={() => router.push("/")}>
+          <Button className="mt-4" variant="outline" onClick={() => goBack(router)}>
             Go to dashboard
           </Button>
         </div>
@@ -67,7 +68,7 @@ export default function CompanyFleetPage() {
             <AlertTitle>Could not open fleet</AlertTitle>
             <AlertDescription>{error || "Company not found."}</AlertDescription>
           </Alert>
-          <Button className="mt-4" variant="outline" onClick={() => router.push("/")}>
+          <Button className="mt-4" variant="outline" onClick={() => goBack(router)}>
             Back to companies
           </Button>
         </div>

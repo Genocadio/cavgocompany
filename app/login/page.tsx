@@ -10,6 +10,7 @@ import {
   validateCompanyCode,
 } from "@/lib/auth-client"
 import { isDemoMode } from "@/lib/demo/mode"
+import { HOME_HREF } from "@/lib/navigation"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -34,10 +35,10 @@ export default function LoginPage() {
   const [notice, setNotice] = useState<string | null>(null)
   const [retryRequest, setRetryRequest] = useState<{ companyCode: string; accessToken: string } | null>(null)
 
-  // Redirect to home if already logged in
+  // Signed-in visitors go to home. Home shows the page for their role.
   useEffect(() => {
     if (!authLoading && isAuthenticated) {
-      router.push("/")
+      router.push(HOME_HREF)
     }
   }, [isAuthenticated, authLoading, router])
 
@@ -49,7 +50,7 @@ export default function LoginPage() {
     try {
       if (!isRegistering) {
         await login(emailOrPhone, password)
-        router.push("/")
+        router.push(HOME_HREF)
         return
       }
 
@@ -108,7 +109,7 @@ export default function LoginPage() {
     try {
       const identifier = role === "SUPER_ADMIN" ? "superadmin@demo.cavgo" : "companyadmin@demo.cavgo"
       await login(identifier, "demo")
-      router.push("/")
+      router.push(HOME_HREF)
     } catch (err) {
       setFormError(err instanceof Error ? err.message : "Could not start the demo session.")
     } finally {

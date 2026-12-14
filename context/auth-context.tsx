@@ -2,6 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useState } from "react"
 import { useRouter, usePathname } from "next/navigation"
+import { HOME_HREF } from "@/lib/navigation"
 import {
   clearNexxauthSession,
   accessTokenHasAdminRole,
@@ -195,7 +196,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (isLoading) return
     if (!user && pathname !== "/login") router.replace("/login")
-    if (user && pathname === "/login") router.replace("/")
+    // A signed-in user who lands on sign-in goes to home for their role.
+    if (user && pathname === "/login") router.replace(HOME_HREF)
   }, [isLoading, pathname, router, user])
 
   useEffect(() => {

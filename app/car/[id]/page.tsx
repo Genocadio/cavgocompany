@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react"
 import { useParams, useRouter } from "next/navigation"
+import { goBack } from "@/lib/navigation"
 import {
   Activity,
   ArrowLeft,
@@ -548,7 +549,7 @@ export default function CarManagementPage() {
     return (
       <div className="flex min-h-screen flex-col items-center justify-center gap-4">
         <p className="text-lg text-muted-foreground">Car not found</p>
-        <Button onClick={() => router.push("/")}>Back to Fleet</Button>
+        <Button onClick={() => goBack(router)}>Back to Fleet</Button>
       </div>
     )
   }
@@ -563,7 +564,7 @@ export default function CarManagementPage() {
       <div className="border-b border-border bg-background/95 backdrop-blur">
         <div className="mx-auto flex max-w-6xl flex-col gap-4 p-4 md:flex-row md:items-center md:justify-between">
           <div className="flex items-center gap-4">
-            <Button variant="ghost" size="icon" onClick={() => router.push("/")}>
+            <Button variant="ghost" size="icon" aria-label="Back" title="Back" onClick={() => goBack(router)}>
               <ArrowLeft className="h-5 w-5" />
             </Button>
             <div>

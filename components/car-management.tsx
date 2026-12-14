@@ -6,10 +6,10 @@ import type { Car } from "@/lib/data"
 import { cn, formatSpeed, parseTimestampToDate } from "@/lib/utils"
 import { VehicleTypeIcon } from "@/components/vehicle-type-icon"
 import { ConnectionIcon, ServiceTypeIcon } from "@/components/state-icons"
-import { canCarryCargo } from "@/lib/vehicle-options"
+import { canCarryCargo, canCarryPassengers } from "@/lib/vehicle-options"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
-import { History, MapIcon, Navigation, Search, AlertTriangle, Package, Plus, Filter, Check } from "lucide-react"
+import { History, MapIcon, Navigation, Search, AlertTriangle, Package, Plus, Filter, Check, Ticket } from "lucide-react"
 import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
 import {
@@ -81,6 +81,7 @@ const formatKm = (km?: number) => {
 export default function CarManagement({
   cars,
   packageCountsByCarId = {},
+  packageCountsByTripId = {},
   onAddVehicle,
   onSelectCar,
   onViewOnMap,
@@ -90,6 +91,8 @@ export default function CarManagement({
   cars: Car[]
   /** Recent package count per car id, used to surface package activity on the fleet cards. */
   packageCountsByCarId?: Record<string, number>
+  /** Package count per trip id, shown on the trip summary of a cargo vehicle. */
+  packageCountsByTripId?: Record<string, number>
   /** Shown only to users who may add a vehicle. */
   onAddVehicle?: () => void
   onSelectCar: (car: Car) => void
@@ -287,6 +290,32 @@ export default function CarManagement({
                         {car.currentTrip?.destinationName || "Destination"}
                       </p>
                       {meta ? <p className="truncate text-xs text-muted-foreground">{meta}</p> : null}
+                      {(() => {
+                        // Only the work this vehicle can do: seats for a passenger
+                        // vehicle, packages for a cargo vehicle, both when it does both.
+                        const seats = car.currentTrip?.totalSeats ?? 0
+                        const booked = car.currentTrip?.bookedSeats ?? 0
+                        const tripPackages = packageCountsByTripId[car.currentTrip?.id ?? ""] ?? 0
+                        const showSeats = canCarryPassengers(car.serviceType) && seats > 0
+                        const showPackages = canCarryCargo(car.serviceType) && tripPackages > 0
+                        if (!showSeats && !showPackages) return null
+                        return (
+                          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                            {showSeats ? (
+                              <span className="flex items-center gap-1" title={`${booked} of ${seats} seats booked`}>
+                                <Ticket className="h-3.5 w-3.5" />
+                                {booked}/{seats}
+                              </span>
+                            ) : null}
+                            {showPackages ? (
+                              <span className="flex items-center gap-1" title={`${tripPackages} package${tripPackages === 1 ? "" : "s"} on this trip`}>
+                                <Package className="h-3.5 w-3.5" />
+                                {tripPackages}
+                              </span>
+                            ) : null}
+                          </div>
+                        )
+                      })()}
                     </div>
                   )
                 })()

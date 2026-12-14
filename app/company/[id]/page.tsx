@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { useParams, useRouter } from "next/navigation"
+import { HOME_HREF, goBack } from "@/lib/navigation"
 import {
   Activity,
   Building2,
@@ -244,7 +245,11 @@ export default function CompanyOverviewPage() {
       await managementApi(`/main/super-admin/companies/${companyId}`, { method: "DELETE" })
       setDeleteOpen(false)
       toast({ title: "Company deleted", description: `${company?.companyName ?? "The company"} was removed.` })
-      router.push("/admin")
+      // The company list and the header's Users link both use the stored
+      // company. Forget the deleted one, then open the list, which is the
+      // result of this action (and home for a super admin).
+      if (isSuperAdmin) setSelectedCompanyId(null)
+      router.push(HOME_HREF)
     } catch (deleteError) {
       setError(deleteError instanceof Error ? deleteError.message : "Could not delete the company")
     } finally {
@@ -318,7 +323,7 @@ export default function CompanyOverviewPage() {
             <AlertTitle>Access denied</AlertTitle>
             <AlertDescription>You can only open your own company.</AlertDescription>
           </Alert>
-          <Button className="mt-4 rounded-full" variant="outline" onClick={() => router.push("/")}>
+          <Button className="mt-4 rounded-full" variant="outline" onClick={() => goBack(router)}>
             Go to dashboard
           </Button>
         </div>
@@ -334,7 +339,7 @@ export default function CompanyOverviewPage() {
             <AlertTitle>Could not open company</AlertTitle>
             <AlertDescription>{companyError || "Company not found."}</AlertDescription>
           </Alert>
-          <Button className="mt-4" variant="outline" onClick={() => router.push("/")}>
+          <Button className="mt-4" variant="outline" onClick={() => goBack(router)}>
             Back to companies
           </Button>
         </div>
@@ -369,9 +374,11 @@ export default function CompanyOverviewPage() {
             <Button variant="outline" className="rounded-full" onClick={() => setTab("users")}>
               <Users /> Users
             </Button>
+            {/* A company admin's own fleet is home; a super admin opens the
+                company's fleet page. */}
             <Button
               className="rounded-full"
-              onClick={() => router.push(isSuperAdmin ? `/company/${company.id}/fleet` : "/")}
+              onClick={() => router.push(isSuperAdmin ? `/company/${company.id}/fleet` : HOME_HREF)}
             >
               Live fleet <ChevronRight />
             </Button>
