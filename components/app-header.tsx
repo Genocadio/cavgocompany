@@ -220,9 +220,9 @@ export default function AppHeader({ activeTab = "management", onToggleView, show
               </DropdownMenuItem>
             )}
             {(user?.companyId != null || isSuperAdmin) && (
-              <DropdownMenuItem onClick={() => router.push("/packages")} className="cursor-pointer">
+              <DropdownMenuItem onClick={() => router.push("/reports")} className="cursor-pointer">
                 <Package className="w-4 h-4 mr-2" />
-                Packages
+                Reports
               </DropdownMenuItem>
             )}
             <DropdownMenuSeparator />

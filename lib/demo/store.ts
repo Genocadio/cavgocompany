@@ -605,6 +605,12 @@ export function demoActiveTrips(companyId: number): DemoTrip[] {
   return getDemoStore().trips.filter((trip) => trip.companyId === companyId && trip.status === "ACTIVE")
 }
 
+export function demoTripsByCompany(companyId: number): DemoTrip[] {
+  return getDemoStore()
+    .trips.filter((trip) => trip.companyId === companyId)
+    .sort((a, b) => b.createdAt - a.createdAt)
+}
+
 export function demoTripsByCar(carId: string): DemoTrip[] {
   return getDemoStore()
     .trips.filter((trip) => trip.carId === carId)
@@ -853,6 +859,30 @@ export function demoGraphqlCars(companyId: number, limit = 50, offset = 0) {
       }
     }),
   }
+}
+
+/** Trip rows for the reports page: status, car and driver in one shape. */
+export function demoGraphqlCompanyTrips(companyId: number) {
+  return demoTripsByCompany(companyId).map((trip) => {
+    const car = demoCarById(trip.carId)
+    const driver = trip.driverId ? getDemoStore().staff.find((member) => member.id === trip.driverId) ?? null : null
+    return {
+      id: trip.id,
+      status: trip.status,
+      createdAt: trip.createdAt,
+      updatedAt: trip.updatedAt,
+      totalDistance: trip.totalDistance,
+      origin: { addres: trip.origin.addres },
+      carDriver: {
+        car: {
+          id: car?.id ?? trip.carId,
+          plate: car?.plate ?? "",
+          serviceType: car?.serviceType ?? "PASSENGER",
+        },
+        driver: driver ? { id: String(driver.id), name: `${driver.firstName} ${driver.lastName}` } : null,
+      },
+    }
+  })
 }
 
 export function demoGraphqlTrip(trip: DemoTrip) {

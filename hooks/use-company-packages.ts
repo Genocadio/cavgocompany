@@ -62,18 +62,25 @@ const COMPANY_PACKAGE_ACTIVITY_QUERY = `#graphql
   }
 `
 
-/** Statuses that still represent a package in progress (excludes delivered/completed/cancelled). */
-export const ACTIVE_PACKAGE_STATUSES = [
+/** Registered, but not moving yet. A driver may already be assigned. */
+export const PENDING_PACKAGE_STATUSES = [
   "CREATED",
   "ACCEPTED",
+  "PENDING_CONFIRMATION",
+  "ASSIGNED_DRIVER",
+]
+
+/** Picked up and on the way, to the destination office or the receiver. */
+export const MOVING_PACKAGE_STATUSES = [
   "PICKED_UP",
   "IN_TRANSIT",
-  "PENDING_CONFIRMATION",
   "ORIGIN_OFFICE",
-  "ASSIGNED_DRIVER",
   "DESTINATION_OFFICE",
   "READY_FOR_COLLECTION",
 ]
+
+/** Statuses that still represent a package in progress (excludes delivered/completed/cancelled). */
+export const ACTIVE_PACKAGE_STATUSES = [...PENDING_PACKAGE_STATUSES, ...MOVING_PACKAGE_STATUSES]
 
 export const ALL_PACKAGE_STATUSES = [
   ...ACTIVE_PACKAGE_STATUSES,
@@ -115,6 +122,19 @@ export interface PackageActivityGroup {
   driverId: string | null
   driverName: string
   packageCount: number
+}
+
+/**
+ * Package count per trip. One trip can have more than one group (for example
+ * when two drivers carried its packages), so the counts must add up.
+ */
+export function countPackagesByTrip(groups: PackageActivityGroup[]): Map<string, number> {
+  const counts = new Map<string, number>()
+  for (const group of groups) {
+    if (!group.tripId) continue
+    counts.set(group.tripId, (counts.get(group.tripId) ?? 0) + group.packageCount)
+  }
+  return counts
 }
 
 export interface CompanyPackageActivity {

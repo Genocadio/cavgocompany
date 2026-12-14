@@ -4,6 +4,7 @@ import {
   demoActiveTrips,
   demoCarById,
   demoGraphqlCars,
+  demoGraphqlCompanyTrips,
   demoGraphqlSnapshot,
   demoGraphqlTrip,
   demoPackageActivity,
@@ -46,6 +47,11 @@ export function demoGraphql(request: GraphqlRequest): { data?: unknown; errors?:
         }),
       },
     }
+  }
+
+  if (query.includes("tripsByCompany")) {
+    const companyId = Number(asString(variables.companyId))
+    return { data: { tripsByCompany: demoGraphqlCompanyTrips(companyId) } }
   }
 
   if (query.includes("tripsByCar")) {
