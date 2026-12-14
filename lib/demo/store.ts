@@ -870,9 +870,6 @@ export function demoGraphqlCompanyTrips(companyId: number) {
       id: trip.id,
       status: trip.status,
       createdAt: trip.createdAt,
-      updatedAt: trip.updatedAt,
-      totalDistance: trip.totalDistance,
-      origin: { addres: trip.origin.addres },
       carDriver: {
         car: {
           id: car?.id ?? trip.carId,

@@ -9,11 +9,6 @@ const TRIPS_BY_COMPANY_QUERY = `#graphql
       id
       status
       createdAt
-      updatedAt
-      totalDistance
-      origin {
-        addres
-      }
       carDriver {
         car {
           id
@@ -38,9 +33,6 @@ export interface CompanyTrip {
   /** Raw status from the server, kept for the label. */
   rawStatus: string
   createdAt: number
-  updatedAt: number
-  totalDistance: number
-  originAddress: string
   carId: string | null
   plate: string
   driverName: string
@@ -74,9 +66,6 @@ type ApiTrip = {
   id?: string | number | null
   status?: string | null
   createdAt?: string | number | null
-  updatedAt?: string | number | null
-  totalDistance?: number | null
-  origin?: { addres?: string | null } | null
   carDriver?: {
     car?: { id?: string | number | null; plate?: string | null } | null
     driver?: { id?: string | number | null; name?: string | null } | null
@@ -105,11 +94,30 @@ function toReportStatus(status?: string | null): TripReportStatus {
   }
 }
 
-function toMillis(value?: string | number | null): number {
-  if (typeof value === "number") return Number.isFinite(value) ? value : 0
-  if (!value) return 0
-  const parsed = Date.parse(value)
-  return Number.isFinite(parsed) ? parsed : 0
+/** 1e12 ms is the year 2001, so a smaller number is seconds. */
+const SECONDS_CUTOFF = 1e12
+
+/**
+ * Reads a trip time as milliseconds. The value can be seconds or milliseconds,
+ * a number or a string. Zero means "no usable date": the caller drops the trip.
+ */
+function tripTimeToMillis(value?: string | number | null): number {
+  if (value === null || value === undefined || value === "") return 0
+  if (typeof value === "number") return fromNumber(value)
+
+  const text = String(value).trim()
+  if (!text) return 0
+
+  const numeric = Number(text)
+  if (Number.isFinite(numeric)) return fromNumber(numeric)
+
+  const parsed = Date.parse(text)
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : 0
+}
+
+function fromNumber(value: number): number {
+  if (!Number.isFinite(value) || value <= 0) return 0
+  return Math.trunc(value < SECONDS_CUTOFF ? value * 1000 : value)
 }
 
 function normalizeTrip(trip: ApiTrip): CompanyTrip {
@@ -118,10 +126,7 @@ function normalizeTrip(trip: ApiTrip): CompanyTrip {
     id: asId(trip.id) ?? "",
     status: toReportStatus(trip.status),
     rawStatus: trip.status ?? "",
-    createdAt: toMillis(trip.createdAt),
-    updatedAt: toMillis(trip.updatedAt),
-    totalDistance: typeof trip.totalDistance === "number" ? trip.totalDistance : 0,
-    originAddress: trip.origin?.addres ?? "",
+    createdAt: tripTimeToMillis(trip.createdAt),
     carId: asId(car?.id),
     plate: car?.plate ?? "",
     driverName: trip.carDriver?.driver?.name ?? "",
@@ -206,7 +211,9 @@ export function useCompanyTrips({
   }, [fetchTrips])
 
   const { from, to } = dayBounds(startDate, endDate)
-  const trips = allTrips.filter((trip) => trip.createdAt >= from && trip.createdAt <= to)
+  // A trip with no usable date cannot be placed in a period, so it is dropped
+  // instead of being shown as 1970.
+  const trips = allTrips.filter((trip) => trip.createdAt > 0 && trip.createdAt >= from && trip.createdAt <= to)
 
   return {
     trips,

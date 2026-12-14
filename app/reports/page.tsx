@@ -60,9 +60,10 @@ function tripVariant(status: CompanyTrip["status"]): "default" | "secondary" | "
 function tripLabel(trip: CompanyTrip): string {
   switch (trip.status) {
     case "in_progress":
-      return "Active"
+      return "In progress"
     case "scheduled":
-      return "Pending"
+      // The fleet card calls a scheduled or in-progress trip a "current trip".
+      return "Scheduled"
     case "completed":
       return "Completed"
     case "cancelled":
@@ -337,8 +338,8 @@ export default function CompanyReportsPage() {
           <h2 className="flex items-center gap-2 text-lg font-semibold"><Route className="h-4 w-4" /> Trips</h2>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
             <SummaryCard title="Total trips" value={tripsResult.counts.total} loading={tripsResult.loading} />
-            <SummaryCard title="Active" value={tripsResult.counts.active} loading={tripsResult.loading} />
-            <SummaryCard title="Pending" value={tripsResult.counts.pending} loading={tripsResult.loading} />
+            <SummaryCard title="In progress" value={tripsResult.counts.active} loading={tripsResult.loading} />
+            <SummaryCard title="Scheduled" value={tripsResult.counts.pending} loading={tripsResult.loading} />
             <SummaryCard title="Completed" value={tripsResult.counts.completed} loading={tripsResult.loading} />
             <SummaryCard title="Cancelled" value={tripsResult.counts.cancelled} loading={tripsResult.loading} />
           </div>
