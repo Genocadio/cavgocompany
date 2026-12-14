@@ -51,7 +51,11 @@ export function demoGraphql(request: GraphqlRequest): { data?: unknown; errors?:
 
   if (query.includes("tripsByCompany")) {
     const companyId = Number(asString(variables.companyId))
-    return { data: { tripsByCompany: demoGraphqlCompanyTrips(companyId) } }
+    return {
+      data: {
+        tripsByCompany: demoGraphqlCompanyTrips(companyId, asString(variables.startDate), asString(variables.endDate)),
+      },
+    }
   }
 
   if (query.includes("tripsByCar")) {

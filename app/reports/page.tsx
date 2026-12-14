@@ -37,6 +37,17 @@ function localDateString(date: Date): string {
   return `${year}-${month}-${day}`
 }
 
+function formatDay(value: string): string {
+  const date = new Date(`${value}T00:00:00`)
+  if (Number.isNaN(date.getTime())) return value
+  return date.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })
+}
+
+/** The label under each heading, so a count always names the days it covers. */
+function formatRange(start: string, end: string): string {
+  return start === end ? formatDay(start) : `${formatDay(start)} – ${formatDay(end)}`
+}
+
 function humanize(value: string): string {
   if (!value) return "—"
   return value
@@ -120,6 +131,15 @@ type GroupFilter = {
   tripId?: string | null
   carId?: string | null
   driverId?: string | null
+  /** Packages whose trip is missing on the package and on every carrier leg. */
+  noTrip?: boolean
+}
+
+const NO_TRIP_KEY = "no-trip"
+const NO_TRIP_LABEL = "Packages with no trip"
+
+function packageHasNoTrip(pkg: CompanyPackage): boolean {
+  return !pkg.tripId && !pkg.carrierLegs.some((leg) => leg.tripId)
 }
 
 function groupKey(group: PackageActivityGroup, index: number): string {
@@ -136,6 +156,7 @@ function groupLabel(group: PackageActivityGroup): string {
 }
 
 function packageMatchesGroup(pkg: CompanyPackage, filter: GroupFilter): boolean {
+  if (filter.noTrip) return packageHasNoTrip(pkg)
   const hasTrip = filter.tripId ? (pkg.tripId === filter.tripId || pkg.carrierLegs.some((l) => l.tripId === filter.tripId)) : true
   const hasCar = filter.carId ? pkg.carrierLegs.some((l) => l.vehicleId === filter.carId) : true
   const hasDriver = filter.driverId ? pkg.carrierLegs.some((l) => l.driverId === filter.driverId) : true
@@ -187,6 +208,25 @@ export default function CompanyReportsPage() {
   const [statusMode, setStatusMode] = useState<"active" | "all">("all")
   const [selectedGroup, setSelectedGroup] = useState<GroupFilter | null>(null)
 
+  // "Last 30 days" counts back 30 days, the same window the company dashboard
+  // uses, so the two screens agree. Built on each render, so "Today" is right
+  // after midnight too.
+  const presets = (() => {
+    const today = new Date()
+    const end = localDateString(today)
+    const daysBefore = (days: number) => {
+      const date = new Date(today)
+      date.setDate(date.getDate() - days)
+      return localDateString(date)
+    }
+    return [
+      { key: "today", label: "Today", start: end, end },
+      { key: "last7", label: "Last 7 days", start: daysBefore(6), end },
+      { key: "last30", label: "Last 30 days", start: daysBefore(30), end },
+      { key: "month", label: "This month", start: localDateString(new Date(today.getFullYear(), today.getMonth(), 1)), end },
+    ]
+  })()
+
   // Both reports cover the whole range, so the headline counts stay true when
   // the package table below is filtered. The filter only hides rows.
   const packagesResult = useCompanyPackages({ companyId, startDate, endDate })
@@ -198,14 +238,16 @@ export default function CompanyReportsPage() {
     let moving = 0
     let delivered = 0
     let cancelled = 0
+    let noTrip = 0
     for (const item of data.packages) {
+      if (packageHasNoTrip(item)) noTrip += 1
       const status = item.status.toUpperCase()
       if (status === "CANCELLED") cancelled += 1
       else if (status === "DELIVERED" || status === "COMPLETED") delivered += 1
       else if (movingStatuses.has(status)) moving += 1
       else if (pendingStatuses.has(status)) pending += 1
     }
-    return { pending, moving, delivered, cancelled }
+    return { pending, moving, delivered, cancelled, noTrip }
   }, [data.packages])
 
   if (authLoading || !isAuthenticated || !user) {
@@ -252,6 +294,10 @@ export default function CompanyReportsPage() {
     if (group.tripId && group.plate) plateByTrip.set(group.tripId, group.plate)
   }
 
+  // Groups without a trip get their own line below the table, so the table
+  // only lists groups a manager can open.
+  const tripGroups = data.groups.filter((group) => group.tripId)
+
   // A trip can appear in more than one group, so the counts add up.
   const packageCountsByTripId = countPackagesByTrip(data.groups)
 
@@ -261,19 +307,13 @@ export default function CompanyReportsPage() {
   const filteredPackages =
     statusMode === "active" ? visiblePackages.filter((pkg) => activeStatuses.has(pkg.status.toUpperCase())) : visiblePackages
 
-  const setToday = () => {
-    const now = localDateString(new Date())
-    setStartDate(now)
-    setEndDate(now)
+  const applyRange = (start: string, end: string) => {
+    setStartDate(start)
+    setEndDate(end)
   }
 
-  const setLast7Days = () => {
-    const end = new Date()
-    const start = new Date()
-    start.setDate(end.getDate() - 6)
-    setStartDate(localDateString(start))
-    setEndDate(localDateString(end))
-  }
+  const rangeLabel = formatRange(startDate, endDate)
+  const presetKey = presets.find((preset) => preset.start === startDate && preset.end === endDate)?.key
 
   return (
     <main className="min-h-screen bg-background">
@@ -307,8 +347,17 @@ export default function CompanyReportsPage() {
                 <Input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} className="w-[170px]" />
               </div>
               <div className="flex flex-wrap gap-2">
-                <Button type="button" variant="outline" size="sm" onClick={setToday}>Today</Button>
-                <Button type="button" variant="outline" size="sm" onClick={setLast7Days}>Last 7 days</Button>
+                {presets.map((preset) => (
+                  <Button
+                    key={preset.key}
+                    type="button"
+                    variant={presetKey === preset.key ? "default" : "outline"}
+                    size="sm"
+                    onClick={() => applyRange(preset.start, preset.end)}
+                  >
+                    {preset.label}
+                  </Button>
+                ))}
               </div>
             </div>
           </CardContent>
@@ -335,7 +384,10 @@ export default function CompanyReportsPage() {
         )}
 
         <section className="space-y-3">
-          <h2 className="flex items-center gap-2 text-lg font-semibold"><Route className="h-4 w-4" /> Trips</h2>
+          <h2 className="flex flex-wrap items-baseline gap-2 text-lg font-semibold">
+            <span className="inline-flex items-center gap-2"><Route className="h-4 w-4" /> Trips</span>
+            <span className="text-sm font-normal text-muted-foreground">{rangeLabel}</span>
+          </h2>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
             <SummaryCard title="Total trips" value={tripsResult.counts.total} loading={tripsResult.loading} />
             <SummaryCard title="In progress" value={tripsResult.counts.active} loading={tripsResult.loading} />
@@ -397,13 +449,17 @@ export default function CompanyReportsPage() {
         </section>
 
         <section className="space-y-3">
-          <h2 className="flex items-center gap-2 text-lg font-semibold"><Package className="h-4 w-4" /> Packages</h2>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+          <h2 className="flex flex-wrap items-baseline gap-2 text-lg font-semibold">
+            <span className="inline-flex items-center gap-2"><Package className="h-4 w-4" /> Packages</span>
+            <span className="text-sm font-normal text-muted-foreground">{rangeLabel}</span>
+          </h2>
+          <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
             <SummaryCard title="Total packages" value={data.totalPackages} loading={packagesResult.loading} />
             <SummaryCard title="Pending" value={packageCounts.pending} loading={packagesResult.loading} />
             <SummaryCard title="Moving" value={packageCounts.moving} loading={packagesResult.loading} />
             <SummaryCard title="Delivered" value={packageCounts.delivered} loading={packagesResult.loading} />
             <SummaryCard title="Cancelled" value={packageCounts.cancelled} loading={packagesResult.loading} />
+            <SummaryCard title="No trip" value={packageCounts.noTrip} loading={packagesResult.loading} />
           </div>
 
           <Card className="overflow-hidden">
@@ -425,14 +481,14 @@ export default function CompanyReportsPage() {
                 <TableBody>
                   {packagesResult.loading ? (
                     <TableRowsSkeleton columns={5} />
-                  ) : data.groups.length === 0 ? (
+                  ) : tripGroups.length === 0 && packageCounts.noTrip === 0 ? (
                     <TableRow>
                       <TableCell colSpan={5} className="py-8 text-center text-sm text-muted-foreground">
                         No package groups found for this period.
                       </TableCell>
                     </TableRow>
                   ) : (
-                    data.groups.map((group, index) => {
+                    tripGroups.map((group, index) => {
                       const key = groupKey(group, index)
                       const isSelected = selectedGroup?.key === key
                       const carHref = group.carId ? `/car/${encodeURIComponent(group.carId)}` : null
@@ -465,6 +521,35 @@ export default function CompanyReportsPage() {
                         </TableRow>
                       )
                     })
+                  )}
+                  {!packagesResult.loading && packageCounts.noTrip > 0 && (
+                    <TableRow
+                      className={
+                        selectedGroup?.key === NO_TRIP_KEY
+                          ? "cursor-pointer bg-primary/5"
+                          : "cursor-pointer bg-muted/30 hover:bg-muted/50"
+                      }
+                      onClick={() =>
+                        setSelectedGroup(
+                          selectedGroup?.key === NO_TRIP_KEY
+                            ? null
+                            : { key: NO_TRIP_KEY, label: NO_TRIP_LABEL, noTrip: true },
+                        )
+                      }
+                    >
+                      <TableCell className="font-medium">
+                        <span className="inline-flex items-center gap-2">
+                          <AlertCircle className="h-3.5 w-3.5 text-amber-500" />
+                          No trip
+                        </span>
+                      </TableCell>
+                      <TableCell>—</TableCell>
+                      <TableCell>—</TableCell>
+                      <TableCell>{packageCounts.noTrip}</TableCell>
+                      <TableCell onClick={(e) => e.stopPropagation()}>
+                        <span className="text-sm text-muted-foreground">Show</span>
+                      </TableCell>
+                    </TableRow>
                   )}
                 </TableBody>
               </Table>

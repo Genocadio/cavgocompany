@@ -862,8 +862,12 @@ export function demoGraphqlCars(companyId: number, limit = 50, offset = 0) {
 }
 
 /** Trip rows for the reports page: status, car and driver in one shape. */
-export function demoGraphqlCompanyTrips(companyId: number) {
-  return demoTripsByCompany(companyId).map((trip) => {
+export function demoGraphqlCompanyTrips(companyId: number, startDate?: string, endDate?: string) {
+  const from = startDate ? new Date(`${startDate}T00:00:00`).getTime() : Number.NEGATIVE_INFINITY
+  const to = endDate ? new Date(`${endDate}T23:59:59.999`).getTime() : Number.POSITIVE_INFINITY
+  return demoTripsByCompany(companyId)
+    .filter((trip) => trip.createdAt >= from && trip.createdAt <= to)
+    .map((trip) => {
     const car = demoCarById(trip.carId)
     const driver = trip.driverId ? getDemoStore().staff.find((member) => member.id === trip.driverId) ?? null : null
     return {

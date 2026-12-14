@@ -1,11 +1,9 @@
 "use client"
 
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { authenticatedFetch, getGraphqlEndpoint } from "@/lib/auth-client"
 
-const TRIPS_BY_COMPANY_QUERY = `#graphql
-  query TripsByCompany($companyId: ID!) {
-    tripsByCompany(companyId: $companyId) {
+const TRIP_FIELDS = `
       id
       status
       createdAt
@@ -19,7 +17,21 @@ const TRIPS_BY_COMPANY_QUERY = `#graphql
           id
           name
         }
-      }
+      }`
+
+const TRIPS_BY_COMPANY_QUERY = `#graphql
+  query TripsByCompany($companyId: ID!, $startDate: String, $endDate: String) {
+    tripsByCompany(companyId: $companyId, startDate: $startDate, endDate: $endDate) {
+      ${TRIP_FIELDS}
+    }
+  }
+`
+
+/** Same rows, for an aggregator that does not accept the date arguments yet. */
+const TRIPS_BY_COMPANY_QUERY_ALL = `#graphql
+  query TripsByCompany($companyId: ID!) {
+    tripsByCompany(companyId: $companyId) {
+      ${TRIP_FIELDS}
     }
   }
 `
@@ -152,9 +164,9 @@ function dayBounds(startDate?: string, endDate?: string): { from: number; to: nu
 }
 
 /**
- * The company's trips for a date range. `tripsByCompany` returns every trip, so
- * the range filter happens here. Counts always describe the whole range, which
- * keeps the headline numbers true whatever the table shows.
+ * The company's trips for a date range. The server filters by the range too; the
+ * filter below keeps the numbers right if a date arrives out of bounds. The
+ * headline counts describe the whole range whatever the table shows.
  */
 export function useCompanyTrips({
   companyId,
@@ -165,6 +177,12 @@ export function useCompanyTrips({
   const [allTrips, setAllTrips] = useState<CompanyTrip[]>([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // True only when the server returned every trip (older aggregator), so the
+  // period has to be applied here. A server that filtered needs no second pass.
+  const [filteredHere, setFilteredHere] = useState(false)
+  // Set once when an aggregator without the date arguments answers. Later
+  // fetches then skip the request that is certain to fail.
+  const datesRejected = useRef(false)
 
   const fetchTrips = useCallback(async () => {
     if (!enabled || companyId === null || companyId === undefined || companyId === "") {
@@ -178,20 +196,45 @@ export function useCompanyTrips({
     setError(null)
 
     try {
-      const response = await authenticatedFetch(getGraphqlEndpoint(), {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          query: TRIPS_BY_COMPANY_QUERY,
-          variables: { companyId: String(companyId) },
-        }),
-      })
+      const request = async (sendDates: boolean) => {
+        const response = await authenticatedFetch(getGraphqlEndpoint(), {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            query: sendDates ? TRIPS_BY_COMPANY_QUERY : TRIPS_BY_COMPANY_QUERY_ALL,
+            variables: {
+              companyId: String(companyId),
+              startDate: sendDates ? startDate || undefined : undefined,
+              endDate: sendDates ? endDate || undefined : undefined,
+            },
+          }),
+        })
 
-      if (!response.ok) {
-        throw new Error(`Failed to fetch trips: ${response.statusText}`)
+        // A GraphQL validation error arrives as a 400 with an `errors` body, so
+        // read the body before deciding that the request failed.
+        const json = await response.json().catch(() => null)
+        if (!json) {
+          throw new Error(`Failed to fetch trips: ${response.statusText || response.status}`)
+        }
+        return json
       }
 
-      const json = await response.json()
+      // Ask for dates only while the server is known to accept them. An
+      // aggregator built before the date arguments rejects them; then ask
+      // again without dates, and the filter below still limits the rows.
+      const sendDates = Boolean(startDate || endDate) && !datesRejected.current
+      let json = await request(sendDates)
+      if (sendDates) {
+        const rejectedDates = json?.errors?.some((error: { message?: string }) =>
+          /unknown argument/i.test(error?.message ?? ""),
+        )
+        if (rejectedDates) {
+          datesRejected.current = true
+          json = await request(false)
+        }
+      }
+      setFilteredHere(datesRejected.current)
+
       if (json?.errors?.length) {
         throw new Error(json.errors[0]?.message || "GraphQL error")
       }
@@ -204,7 +247,7 @@ export function useCompanyTrips({
     } finally {
       setLoading(false)
     }
-  }, [enabled, companyId])
+  }, [enabled, companyId, startDate, endDate])
 
   useEffect(() => {
     void fetchTrips()
@@ -212,8 +255,11 @@ export function useCompanyTrips({
 
   const { from, to } = dayBounds(startDate, endDate)
   // A trip with no usable date cannot be placed in a period, so it is dropped
-  // instead of being shown as 1970.
-  const trips = allTrips.filter((trip) => trip.createdAt > 0 && trip.createdAt >= from && trip.createdAt <= to)
+  // instead of being shown as 1970. The period test is only needed when the
+  // server sent every trip.
+  const trips = allTrips.filter(
+    (trip) => trip.createdAt > 0 && (!filteredHere || (trip.createdAt >= from && trip.createdAt <= to)),
+  )
 
   return {
     trips,

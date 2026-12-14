@@ -297,9 +297,11 @@ export default function CompanyOverviewPage() {
       activeTrips,
       staff: staff.length,
       requests: accessRequests.length + adminRequests.length,
-      packages: packageActivity.inProgressPackages,
+      // The tile says "30 days", so it counts every package in that window,
+      // not only the ones still in progress.
+      packages: packageActivity.totalPackages,
     }
-  }, [cars, staff.length, accessRequests.length, adminRequests.length, packageActivity.inProgressPackages])
+  }, [cars, staff.length, accessRequests.length, adminRequests.length, packageActivity.totalPackages])
 
   if (authLoading || (isSuperAdmin && companyLoading && !company)) {
     return (
